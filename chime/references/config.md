@@ -62,6 +62,11 @@ One key, a block of its own, off unless `enabled` is true. It holds a secret (th
 | `daily_cap` | 6 | texts a day, 1 to 50; the next is logged and not sent |
 | `priority` | `high` | ntfy priority: `min`, `low`, `default`, `high` or `urgent` |
 | `link` | none | an https address added to the text when the alert names no page of its own |
+| `on_questions` | false | `true` also texts when a reply's first line opens URGENT DECISION NEEDED, IMPORTANT DECISION NEEDED, URGENT AND IMPORTANT or MAJOR PROBLEM FOUND, and lets a script ask for a text with `chime.py text send` (see `references/red-alert.md`) |
+| `question_daily_cap` | 10 | texts a day for these, 1 to 50, counted apart from `daily_cap` so a red alert is never held back by it; the next is logged as held back |
+| `question_repeat_hours` | 3 | the same seat with the same first line sends one text in this many hours, 0 to 72 |
+| `question_text_line` | false | `true` adds the reply's first line (60 characters) to the text; by default the text has the phrase, the seat and a link and nothing from the reply |
+| `question_only_when_out` | false | `true` sends these texts only while the person is clocked out |
 
 ```
 "text_alerts": {"enabled": true, "route": "ntfy", "topic": "<a long random name>", "daily_cap": 6}

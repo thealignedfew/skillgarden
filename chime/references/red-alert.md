@@ -71,3 +71,13 @@ A fired red alert can also reach the person's phone as a push message. It is off
 - **The log.** `<chime home>/text_log.txt`, one line per decision (the alert id, the seat, what happened), cut back past 60 KB, with no topic. `text_count.json` holds the day's count.
 - **Safe to test.** With `CHIME_DRY_RUN=1` a text to any address but this machine's own is never sent (`TEXT dry run: would send N characters`), and a server address must be https unless it is this machine's own. A test of the code can therefore point `server` at a local stand-in.
 - **Not built.** Pushover and Twilio are not in the code.
+
+## Texts for questions (version 24)
+
+The same ntfy route can also text when a session needs the person, not only when a red alert fires. It is off until `text_alerts` has `"on_questions": true` (keys in `references/config.md`).
+
+- **When.** At the end of a turn (the Stop hook), after its sounds have started, when the reply's FIRST line opens with one of the phrases that already ring a sound: URGENT DECISION NEEDED, IMPORTANT DECISION NEEDED (or Decision needed), URGENT AND IMPORTANT, MAJOR PROBLEM FOUND. Nothing else sends one: a "Questions for ..." line on a tick, a phrase in the middle of a reply, a quiet tick. A session on brakes sends none, and neither does a seat whose page is delegated to a manager (its manager routes its questions).
+- **What.** The title line is the phrase and the seat (`URGENT DECISION NEEDED: <seat>`), the body is "This session is waiting on you." and the last claude.ai address in the reply (the page its Questions line ends with, or the `link` in the config). With `question_text_line` true the body also starts with the reply's first line cut at 60 characters. A push server is a public service, so by default nothing from a reply leaves the machine.
+- **How many.** The same seat with the same first line sends one text in `question_repeat_hours` (3). At most `question_daily_cap` (10) a day, counted apart from the red alert cap in `text_count_q.json`; one held back by the cap is written to `text_log.txt` as `held back`, so the person can see what he did not get.
+- **From a script.** `chime.py text send --seat <SEAT> --kind question|blocked|urgent|important [--line ".."] [--link <https url>]` sends one the same way (same gate, count, repeat check and log) for a tool that is not a Claude Code reply. It prints `TEXT sent`, `TEXT not sent: <reason>` or `TEXT off` and exits 0; a bad argument exits 2. `chime.py text check` and `text test` are the red alert commands `redalert text-check` and `text-test`.
+- **Safe to test.** The same dry run and loopback rules as the red alert text.

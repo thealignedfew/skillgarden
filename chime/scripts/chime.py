@@ -243,10 +243,10 @@ DEFAULT_TEXTS = {
         "only on the reply's first line: open with URGENT DECISION NEEDED, IMPORTANT DECISION NEEDED or URGENT AND "
         "IMPORTANT when a decision is waiting on the person; merely mentioning a phrase elsewhere plays nothing. Every "
         "reply ends with ONE last line naming the sound this turn will play and the seat, for example: Sound: done "
-        "(turn the person started) \u00b7 <SEAT>. Name the sound by the rules: a first-line phrase decides it (on a turn "
+        "\u00b7 <SEAT>. Name the sound by the rules: a first-line phrase decides it (on a turn "
         "the person started, done plays first unless it opens MAJOR PROBLEM FOUND), otherwise a #KeepWarm/#StandReady "
         "tick plays tick, another session's message plays peer, and anything else plays done. List any mid-turn plays "
-        "on the same line, for example: Sound: done + default + boing + important (decision) \u00b7 mid-turn: important "
+        "on the same line, for example: Sound: done + default + boing + important \u00b7 mid-turn: important "
         "\u00b7 <SEAT>."),
     # (since, " (note)" or "")
     "clock_out": (
@@ -2202,7 +2202,8 @@ RA_USAGE = ("usage: chime.py redalert check --kind <slug> [--words \"..\"] | fir
             "[--seat <SEAT>] [--crew <S1,S2>] [--min-age <minutes>] [--updated \"SEAT=ISO;..\"] | verdict "
             "--id <id> --merited|--not-merited [--by \"..\"] [--note \"..\"] | list [--pending] [--seat <SEAT>] | example "
             "--kind <slug> --title \"..\" --why \"..\" --verdict merited|not_merited [--seat <SEAT>] [--evidence \"..\"] "
-            "[--by \"..\"] [--when <ISO>] | text-check | text-test --approved-by \"<name>\"")
+            "[--by \"..\"] [--when <ISO>] | text-check | text-test --approved-by \"<name>\" | text-send --seat <SEAT> [--kind question|blocked|urgent|important] "
+            "[--line \"..\"] [--link <https url>]")
 
 
 def ra_main(argv):
@@ -2223,6 +2224,8 @@ def ra_main(argv):
             return ra_cmd_text_check(ra_args(rest, ()))
         if sub == "text-test":
             return ra_cmd_text_test(ra_args(rest, ("--approved-by",)))
+        if sub == "text-send":
+            return ra_cmd_text_send(ra_args(rest, ("--seat", "--kind", "--line", "--link")))
         if sub == "card":
             return ra_cmd_card(ra_args(rest, ("--id", "--card", "--parley", "--fragment", "--where", "--codename"), ("--write",)))
         if sub == "uncarded":
@@ -2357,6 +2360,33 @@ def text_ready(cfg):
     return base, topic, ""
 
 
+def text_ssl_context(base):
+    """The TLS context for the https push, or None for the default. On Windows Python also trusts the machine's
+    intermediate store, and one expired certificate in it makes every check fail with "certificate has expired" even
+    though the site is fine. So for https only the trusted ROOT store is loaded, with the certificate and the host name
+    still fully checked. Anywhere else, or on any doubt, None (the default checks)."""
+    try:
+        import ssl
+        if not str(base).lower().startswith("https://") or not hasattr(ssl, "enum_certificates"):
+            return None
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.check_hostname = True
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        n = 0
+        for cert, enc, trust in ssl.enum_certificates("ROOT"):
+            if enc != "x509_asn":
+                continue
+            try:
+                ctx.load_verify_locations(cadata=ssl.DER_cert_to_PEM_cert(cert))
+                n += 1
+            except Exception:
+                pass
+        return ctx if n >= 10 else None
+    except Exception:
+        return None
+
+
 def text_post(base, topic, seat_line, body, link, priority):
     """One POST. (True, 'http 200') or (False, reason). Never raises, never returns the topic."""
     try:
@@ -2371,7 +2401,7 @@ def text_post(base, topic, seat_line, body, link, priority):
         req.add_header("Tags", "rotating_light")
         if link and link.isascii():
             req.add_header("Click", link)
-        with urllib.request.urlopen(req, timeout=TEXT_TIMEOUT) as r:
+        with urllib.request.urlopen(req, timeout=TEXT_TIMEOUT, context=text_ssl_context(base)) as r:
             code = int(getattr(r, "status", 0) or 0)
         return (200 <= code < 300), "http %d" % code
     except urllib.error.HTTPError as e:
@@ -2386,6 +2416,122 @@ def text_link(rec, cfg):
         if c.startswith("https://") and " " not in c:
             return c
     return ""
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Texts for questions (v24). A reply whose FIRST line opens a decision phrase or MAJOR PROBLEM FOUND (the lines that already
+# ring a sound) may also reach the owner's phone, and any script may ask for one with `chime.py text send`. Off until
+# text_alerts has "on_questions": true. By default the text carries the phrase, the seat and a link and nothing from the reply.
+# Its own daily count (a held-back text is logged), a repeat check per seat and line, and the same topic, log and 5 second limit.
+# ---------------------------------------------------------------------------------------------------------------
+TEXT_Q_STATE = os.path.join(CHIME_HOME, "text_questions.json")
+TEXT_Q_COUNT = os.path.join(CHIME_HOME, "text_count_q.json")
+TEXT_Q_CAP = 10
+TEXT_Q_HOURS = 3
+TEXT_Q_LABEL = {"major": ("MAJOR PROBLEM FOUND", "high"), "uandi": ("URGENT AND IMPORTANT", "high"),
+                "urgent": ("URGENT DECISION NEEDED", "high"), "important": ("IMPORTANT DECISION NEEDED", "default")}
+TEXT_Q_KINDS = {"question": "important", "important": "important", "urgent": "urgent", "blocked": "major", "major": "major"}
+
+
+def text_q_url(text):
+    """The last claude.ai address in a reply (the page its Questions line ends with), or ''."""
+    found = re.findall(r"https://claude\.ai/[A-Za-z0-9/_.~%+=&?-]{1,280}", text or "")
+    return found[-1] if found else ""
+
+
+def text_q_read(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def text_q_write(path, d):
+    try:
+        os.makedirs(CHIME_HOME, exist_ok=True)
+        tmp = path + ".%d.tmp" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(d, fh)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
+def text_q_today():
+    d = text_q_read(TEXT_Q_COUNT)
+    try:
+        return int(d.get("count", 0)) if d.get("date") == time.strftime("%Y-%m-%d") else 0
+    except Exception:
+        return 0
+
+
+def text_question(kind, seat, first_line="", link=""):
+    """One push text for a question to the owner. Returns one line (TEXT sent, TEXT not sent: <why>, or '' when off), writes one
+    line to text_log.txt, and never raises. kind is a key of TEXT_Q_LABEL. Nothing here can stop a sound."""
+    try:
+        cfg = text_cfg()
+        if not (cfg.get("enabled") and cfg.get("on_questions")):
+            return ""
+        label, prio = TEXT_Q_LABEL.get(kind, ("QUESTION", "default"))
+        seat = ra_txt(seat, 40) or "a session"
+        shown = ra_txt(first_line, 60) if cfg.get("question_text_line") else ""
+        tag = "question %s | %s" % (kind, seat)
+
+        def stop(why, word="not sent"):
+            text_log("%s | %s: %s" % (tag, word, why))
+            return "TEXT not sent: " + why
+
+        base, topic, problem = text_ready(cfg)
+        if problem:
+            return stop(problem)
+        if cfg.get("question_only_when_out") and not clocked_out():
+            return stop("the owner is clocked in")
+        try:
+            hours = max(0, min(int(cfg.get("question_repeat_hours", TEXT_Q_HOURS)), 72))
+        except Exception:
+            hours = TEXT_Q_HOURS
+        key = hashlib.sha1(("%s|%s|%s" % (seat.lower(), kind, ra_txt(first_line, 200).lower())).encode("utf-8", "replace")).hexdigest()[:12]
+        now = time.time()
+        seen = {k: v for k, v in text_q_read(TEXT_Q_STATE).items() if isinstance(v, (int, float)) and now - v < 72 * 3600}
+        if hours and key in seen and now - seen[key] < hours * 3600:
+            return stop("the same line from this seat was texted inside %d hours" % hours)
+        try:
+            cap = max(1, min(int(cfg.get("question_daily_cap", TEXT_Q_CAP)), 50))
+        except Exception:
+            cap = TEXT_Q_CAP
+        if text_q_today() >= cap:
+            return stop("question cap of %d reached" % cap, "held back")
+        link = link if (link.startswith("https://") and " " not in link) else ra_txt(cfg.get("link"), 300)
+        link = link if (link.startswith("https://") and " " not in link) else ""
+        body = (shown or "This session is waiting on you.") + ("\n" + link if link else "")
+        if DRY and not re.match(r"^http://(127\.0\.0\.1|localhost|\[::1\])", base):
+            return "TEXT dry run: would send %d characters" % len(body)       # a dry run never leaves the machine
+        ok, why = text_post(base, topic, "%s: %s" % (label, seat), body, link, prio)
+        if ok:
+            text_q_write(TEXT_Q_COUNT, {"date": time.strftime("%Y-%m-%d"), "count": text_q_today() + 1})
+            seen[key] = now
+            text_q_write(TEXT_Q_STATE, seen)
+        text_log("%s | %s" % (tag, ("sent (%s)" % why) if ok else "not sent: " + why))
+        return "TEXT sent" if ok else "TEXT not sent: " + why
+    except Exception as e:
+        return "TEXT not sent: %s" % e.__class__.__name__
+
+
+def ra_cmd_text_send(o):
+    """`chime.py text send --seat S --kind question|blocked|urgent|important [--line ".."] [--link https://..]`: for scripts that
+    are not a Claude Code reply (another tool's alert). Same gate, count, repeat check and log. Exit 0 when texts are off."""
+    seat = ra_txt(o.get("--seat"), 80)
+    if not seat:
+        print("ERROR: --seat <SEAT> is required")
+        return 2
+    kind = TEXT_Q_KINDS.get(str(o.get("--kind") or "question").strip().lower())
+    if not kind:
+        print("ERROR: --kind is question, blocked, urgent or important")
+        return 2
+    print(text_question(kind, seat, o.get("--line") or "", ra_txt(o.get("--link"), 300)) or "TEXT off")
+    return 0
 
 
 def ra_text(rec, reason):
@@ -3632,6 +3778,8 @@ def main():
         run_seq(job.get("seq") or [], _SEAT, bool(job.get("say")),
                 [tuple(x) for x in (job.get("toasts") or []) if len(x) == 2], held=True)
         return 0
+    if mode == "text":                               # `chime.py text send|check|test ...` is the red alert text commands
+        return ra_main(["text-" + (sys.argv[2] if len(sys.argv) > 2 else "")] + sys.argv[3:])
     if mode == "redalert":                           # the log commands; the only mode whose exit code is not 0
         return ra_main(sys.argv[2:])
     if mode in ("usage", "sounds"):                  # the mute and sound commands; exit 0, 1 or 2 like redalert
@@ -3819,6 +3967,13 @@ def main():
         # this turn's own toast just before its sounds, then the session's name on a turn that needs the person;
         # all three wait together while the person dictates
         run_seq(seq, label, say, _DEFER["items"])
+        try:                                         # a question for the person may also text (off unless text_alerts says so)
+            if key in TEXT_Q_LABEL and not brakes_on(sid):
+                out = text_question(key, sound_line_seat(text) or label, first_line_raw(text), text_q_url(text))
+                if DRY and out:
+                    print(out)
+        except Exception:
+            pass
     return 0
 
 
@@ -3829,4 +3984,4 @@ if __name__ == "__main__":
     except Exception:
         rc = 0
     # every hook mode exits 0; only the "redalert" and "usage" / "sounds" commands report their code to the seat
-    sys.exit(rc if (sys.argv[1:2] in (["redalert"], ["usage"], ["sounds"]) and isinstance(rc, int)) else 0)
+    sys.exit(rc if (sys.argv[1:2] in (["redalert"], ["usage"], ["sounds"], ["text"]) and isinstance(rc, int)) else 0)
