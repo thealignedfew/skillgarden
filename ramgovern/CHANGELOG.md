@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- Fix: the dashboard's brake tile now reads "1 storm, 1 error in 1 day" when a count is one, instead of "1 storms, 1 errors in 1 days".
+- 33 tests (2 new, for the wording).
+- Everything else is unchanged from 0.2.1.
+
 ## 0.2.1
 
 - New: a one-page dashboard (`scripts/build_dashboard.py`). Free RAM now, lowest free RAM today, struggling share of the last hour, trims and brakes today, a day-by-hour heat grid, the suggester's table and a Method tab. Needs the `stagecraft` skill from the same repository; without it the script stops with a message and writes nothing.

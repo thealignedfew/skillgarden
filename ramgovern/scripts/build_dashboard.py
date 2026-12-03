@@ -1,4 +1,4 @@
-"""build_dashboard.py  ramgovern 0.2.1: build the RAM dashboard page.
+"""build_dashboard.py  ramgovern 0.2.2: build the RAM dashboard page.
 
 Reads three local sources and writes one self-contained HTML page, then adds the stagecraft include file:
   sampler files   samples-YYYYMMDD.jsonl from sampler.ps1 (free RAM, commit, processor use, the busiest programs)
@@ -28,6 +28,11 @@ LOG_RE = re.compile(r'^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ([+-]\d{2}:\d{2}|[A
 TRIM_RE = re.compile(r'^(stage[12]) (task|self|seat) (?:APPLY|TRIMMED): .*?resident (\d+) -> (\d+) \(2s\) -> (\d+) \(30s\) MB')
 LIM = {'free_mb': 500, 'commit_pct': 95, 'cpu_pct': 90, 'late_pct': 20}   # what counts as struggling; main() sets it from the options
 E = html.escape
+
+
+def count(n, word):
+    """'1 storm', '2 storms': the noun follows the number."""
+    return '%d %s' % (n, word if n == 1 else word + 's')
 
 
 def parse_log(path, since):
@@ -252,6 +257,7 @@ def main():
     cfg = json.load(open(a.config, encoding='utf-8')) if os.path.exists(a.config) else {'targets': []}
     targets = cfg.get('targets', [])
     trims, brakes, storms, errors = parse_log(a.log, since)
+    brake_note = '%s, %s in %s' % (count(storms, 'storm'), count(errors, 'error'), count(a.days, 'day'))
     sug = suggest(samples, [t['name'] for t in targets], **LIM)
     live = {}
     try:
@@ -289,7 +295,7 @@ def main():
         f'<div class="tile"><span class="lbl">Struggling, last hour</span><span class="v">{late_hr:.0f}%</span><span class="s">samples that counted as struggling</span></div>'
         f'<div class="tile"><span class="lbl">Lowest free RAM today</span><span class="v">{worst_today:,} MB</span><span class="s">{len(today):,} samples</span></div>'
         f'<div class="tile"><span class="lbl">Trims today</span><span class="v">{len(trims_today):,}</span><span class="s">{freed_today / 1024:.1f} GB held off after 30 s</span></div>'
-        f'<div class="tile"><span class="lbl">Brakes today</span><span class="v">{brakes_today}</span><span class="s">{storms} storms, {errors} errors in {a.days} days</span></div>'
+        f'<div class="tile"><span class="lbl">Brakes today</span><span class="v">{brakes_today}</span><span class="s">{brake_note}</span></div>'
         f'</div>')
 
     trim_rows = [[E(t['t'].strftime('%m-%d %H:%M:%S')), E(t['kind']), f'<span data-int>{t["before"]}</span>', f'<span data-int>{t["after2"]}</span>',

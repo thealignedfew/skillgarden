@@ -130,5 +130,35 @@ class NoStagecraft(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
 
 
+class Wording(unittest.TestCase):
+    """A count of one reads as one: '1 storm', '1 error', '1 day'."""
+    def test_count_helper(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('build_dashboard_under_test', SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertEqual(mod.count(0, 'storm'), '0 storms')
+        self.assertEqual(mod.count(1, 'storm'), '1 storm')
+        self.assertEqual(mod.count(2, 'error'), '2 errors')
+        self.assertEqual(mod.count(1, 'day'), '1 day')
+
+    def test_page_says_one_storm_and_one_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            make_home(d)
+            stamp = (NOW - timedelta(minutes=1)).strftime('%Y-%m-%d %H:%M:%S') + ' -05:00'
+            with open(os.path.join(d, 'govern.log'), 'a', encoding='utf-8') as fh:
+                fh.write(stamp + ' stage1 task APPLY: 5 idle of 9 claude; resident 1000 -> 300 (2s) -> 400 (30s) MB; storm halted; failed 0\n')
+                fh.write(stamp + ' stage1 task ERROR: could not read the process list\n')
+            out = os.path.join(d, 'page.html')
+            r = run(['--samples', d, '--log', os.path.join(d, 'govern.log'), '--config', os.path.join(d, 'brake.json'),
+                     '--out', out, '--days', '1', '--stagecraft', stub_stagecraft(d)])
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(out, encoding='utf-8') as fh:
+                page = fh.read()
+            self.assertIn('1 storm, 1 error in 1 day', page)
+            self.assertNotIn('1 storms', page)
+            self.assertNotIn('1 errors', page)
+
+
 if __name__ == '__main__':
     unittest.main()

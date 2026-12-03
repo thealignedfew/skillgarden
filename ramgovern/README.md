@@ -8,7 +8,7 @@ ramgovern pages idle sessions out of RAM on a schedule. It never kills, suspends
 
 Not affiliated with Anthropic or Microsoft. "Claude Code", "VS Code" and "Windows" are named only to say what this works with.
 
-Version 0.2.1. New in 0.2.0: an optional brake that slows background programs you name, a read-only sampler, a suggester that names programs worth braking, and a drive check. New in 0.2.1: a one-page dashboard, and the brake now puts back a program that was already slowed when it started. The trim engine is unchanged from 0.1.0. See [CHANGELOG.md](CHANGELOG.md).
+Version 0.2.2. New in 0.2.0: an optional brake that slows background programs you name, a read-only sampler, a suggester that names programs worth braking, and a drive check. New in 0.2.1: a one-page dashboard, and the brake now puts back a program that was already slowed when it started. New in 0.2.2: the dashboard says "1 storm" and "1 error" when the count is one. The trim engine is unchanged from 0.1.0. See [CHANGELOG.md](CHANGELOG.md).
 
 ## How it works
 
@@ -101,7 +101,7 @@ It works without any settings. Copy `assets/drives.example.json` as `drives.json
 
 **Where the new parts keep their files.** In the ramgovern home: the folder named by the environment variable `RAMGOVERN_HOME`, or else the folder holding `govern.json` (the script's folder or the one above it), or else `.threadops\ramgovern` in your user profile. That is `brake.json`, `drives.json`, `govern.log`, `samples-YYYYMMDD.jsonl` and `procmem-YYYYMMDD.jsonl`.
 
-**Tests.** `python -m unittest discover -s tests` runs 31 tests on made-up samples, drives and dashboard data. They touch no process and no setting.
+**Tests.** `python -m unittest discover -s tests` runs 33 tests on made-up samples, drives and dashboard data. They touch no process and no setting.
 
 **The dashboard (0.2.1, optional).** One page of free RAM now, the lowest free RAM today, how much of the last hour the machine struggled, trims and brakes today, a day-by-hour heat grid of when it struggled, and a table of programs the suggester would ask you about. It reads the sampler's lines, `govern.log` and `brake.json`, and a Method tab explains how every figure was worked out. It needs the `stagecraft` skill from the same repository installed; without it the script stops with a message and writes nothing.
 ```
@@ -181,7 +181,7 @@ Exit codes: 0 ok, 1 error, 2 storm halted the run, 3 `govern.stop` present, 4 ru
 | `scripts/build_dashboard.py` | Builds the one-page dashboard (needs the `stagecraft` skill). |
 | `scripts/register_brake.ps1` | Registers the brake and sampler tasks. `-DryRun` shows them first. |
 | `assets/brake.example.json`, `assets/drives.example.json` | Example settings to copy into the ramgovern home. |
-| `tests/` | 31 tests of the suggester, the drive check and the dashboard, on made-up data. |
+| `tests/` | 33 tests of the suggester, the drive check and the dashboard, on made-up data. |
 | `SKILL.md` | Claude Code skill: `/ramgovern status | on | off | pid <n> | brake | drives`. |
 
 Created at run time beside `govern.json`: `govern.log`, `govern.state.json` (CPU baselines between runs), `posttick.state.json`, `summary-YYYYMMDD.md`, and `govern.stop` after a storm. The probe writes `wstrim_probe.log` beside itself when run with `-Apply`.
