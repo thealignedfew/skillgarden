@@ -9,7 +9,7 @@
 <body>
 <!-- PB:STYLE -->
 <style>
-/* Stagecraft 0.4.4. Tokens first: one neutral palette called "default", light and dark. Every text color is at least 7:1 on --bg and --surface, every border at least 3:1 (tests/contrast_check.py computes it). The page's own colors use these tokens: --bg --surface --fg --muted --line --accent --accent-soft --ask --ask-soft --ok --warn --warn-soft. */
+/* Stagecraft 0.4.6. Tokens first: one neutral palette called "default", light and dark. Every text color is at least 7:1 on --bg and --surface, every border at least 3:1 (tests/contrast_check.py computes it). The page's own colors use these tokens: --bg --surface --fg --muted --line --accent --accent-soft --ask --ask-soft --ok --warn --warn-soft. */
 :root { --bg: #f3f6fa; --surface: #ffffff; --fg: #14181f; --muted: #444c58; --line: #67727f; --accent: #0f4a80; --accent-soft: #dcebf8; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; --shade: rgba(10, 14, 20, .45); --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; color-scheme: light; }
 :root[data-contrast="standard"] { --muted: #5a6573; --accent: #1b62a8; --ask: #b3261a; --ok: #2d6a2a; --warn: #8a5600; }
 :root { --ws-orange: #b34a00; --ws-purple: #7a3fb0; --ws-green: #2c7a2a; --ws-yellow: #8a6a00; --ws-blue: #1e6bb8; --ws-pink: #b83280; }
@@ -63,6 +63,10 @@ html[data-pb-band] #pb-shell { width: min(var(--pb-width, 1600px), calc(100% - 2
 .pb-fresh .pb-src-d { display: block; }
 .pb-fresh .pb-fresh-note { display: block; font-size: 11.5px; overflow-wrap: break-word; }
 .pb-fresh .pb-behind { color: var(--warn); font-weight: 600; display: block; font-size: 11.5px; overflow-wrap: break-word; }
+/* 0.4.6: the block is "Important dates" (PB_CONFIG.dates); the key date is set apart on top, "Data through" sits beneath. A source of kind "document" is dated, never behind. */
+.pb-fresh .pb-dates { display: grid; gap: 6px; margin-bottom: 8px; } .pb-fresh .pb-dt { display: block; min-width: 0; } .pb-fresh .pb-dt-n { display: block; overflow-wrap: break-word; word-break: normal; hyphens: manual; } .pb-fresh .pb-dt-d { display: block; }
+.pb-fresh .pb-dt-key { background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: 6px; padding: 4px 8px; } .pb-fresh .pb-dt-key .pb-dt-n, .pb-fresh .pb-dt-key .pb-dt-d { color: var(--fg); font-weight: 700; }
+.pb-fresh .pb-fresh-sub { margin-top: 2px; cursor: help; } .pb-fresh .pb-src-l { display: block; }
 .pb-fresh[data-float="right"], .pb-fresh[data-float="left"] { position: fixed; top: 12px; width: var(--pb-freshw, 184px); z-index: 20; margin: 0; box-shadow: 0 2px 12px rgba(0, 0, 0, .12); }
 .pb-fresh[data-float="right"] .pb-srcs, .pb-fresh[data-float="left"] .pb-srcs { display: grid; gap: 8px; }
 .pb-fresh[data-float="right"] { right: 8px; } .pb-fresh[data-float="left"] { left: 8px; }
@@ -100,6 +104,12 @@ html[data-pb-width="reading"] #ah-panel-main :is(p, .lede, .intro, .pb-lead) { m
 .pb-gear { display: inline-flex; align-items: center; gap: 6px; font: 600 12.5px/1 var(--body); padding: 6px 10px; border: 1px solid var(--accent); border-radius: 8px; background: transparent; color: var(--accent); cursor: pointer; }
 .pb-gear:hover, .pb-gear[aria-expanded="true"] { background: var(--accent-soft); }
 .pb-gear svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: butt; }
+/* 0.4.5: the tab that closes itself (reader.tab_close). The choice is Options, Close this tab when idle; a one-time form can offer it (reader.tab_close_prompt). */
+.pb-tcform { position: fixed; z-index: 60; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: min(680px, calc(100vw - 32px)); display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; background: var(--surface); color: var(--fg); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 24px var(--shade); }
+.pb-tcform[hidden] { display: none; }
+.pb-tcform p { margin: 0; flex: 1 1 100%; }
+.pb-tcform .pb-btn[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+@media print { .pb-tcform { display: none; } }
 /* 0.3.1: Shortcuts and Options repeated while the header buttons are out of view (reader.floating_menu). With the detail slider floating at the left, two small tabs are fixed at the top of the slider's own band (the same 96 px column, 72 px high together, with the band between them and the slider); the slider moves down to make room. With no side band (a narrow window, the slider pinned to the top) nothing floats over content: a thin strip is fixed at the top of the content column, and the page keeps matching top scroll padding so an anchor jump or a tab is not hidden under it. No animation. */
 .pb-ftabs { display: none; }
 .pb-ftabs[data-on="1"] { display: grid; }
@@ -238,6 +248,8 @@ body[data-lvl="0"] .l1, body[data-lvl="0"] .l2, body[data-lvl="0"] .l3, body[dat
 .pb-table thead th.pb-drop-r { box-shadow: inset -3px 0 0 var(--accent); }
 .pb-table thead th.pb-dragging { opacity: .6; }
 .pb-table tfoot td, .pb-table tfoot th { font-weight: 600; background: var(--bg); }
+/* 0.4.6: a total row (class pb-total on the tr) is set apart: heavy rule above and below, a tinted band, bold figures. Put it in the table's tfoot so that sorting leaves it at the bottom. */
+.pb-table tr.pb-total > td, .pb-table tr.pb-total > th { font-weight: 700; color: var(--fg); background: var(--accent-soft); border-top: 2px solid var(--fg); border-bottom: 2px solid var(--fg); }
 .pb-table td { font-variant-numeric: tabular-nums; }
 .pb-table .pb-num, .pb-table th.pb-num { text-align: right; font-variant-numeric: tabular-nums; }
 .pb-num { font-variant-numeric: tabular-nums; }
@@ -385,7 +397,7 @@ html[data-pb-density="compact"] .pb-card { padding: 7px 10px; }
 </style>
 <!-- /PB:STYLE -->
 <!-- PB:HEADER -->
-<div id="pb-top" data-playbook="0.4.4">
+<div id="pb-top" data-playbook="0.4.6">
   <div class="ah" id="ah" data-artifact-header="2.10" data-live="grey" role="note" aria-label="Who made this page and whether it is watched">
     <span class="ah-st"><span class="ah-dot" aria-hidden="true"></span><span id="ah-status">Author status unknown</span></span>
     <span id="ah-by">Authored by <b id="ah-seat">unknown author</b> <span class="ah-uuid" id="ah-uuid"></span></span>
@@ -434,7 +446,7 @@ html[data-pb-density="compact"] .pb-card { padding: 7px 10px; }
 
 <h1>Bakery chain weekly review</h1>
 <p class="pb-lead">An invented bakery chain with twelve stores, used to show every part of stagecraft. All names and figures are made up. Press <kbd>o</kbd> for the options, <kbd>/</kbd> to filter, <kbd>[</kbd> and <kbd>]</kbd> for the level of detail.</p>
-<p class="pb-small" id="demo-draft">Stagecraft 0.4.4: one header, one detail slider and one Pin to top button on every page (the older header of the parley skill is replaced, never added beside it), and the open list of shortcuts never covers the detail slider (the slider moves down below it, or is held at the top while the list is open when the window is too short for both). Draft 0.3.3: Options now comes before Shortcuts, the Shortcuts control (and the ? key) toggles a list of the shortcuts right under it instead of opening a panel, Options has a Bind Shortcuts entry where you change any key, there are more shortcuts (tabs, items waiting for you, review rows, theme, copy as CSV, hidden columns), and the author status counts the publish time as a first sign of life. Draft 0.3.2 added named tabs (this page is split into Stores, Review list, and Notes and numbers, with two placeholder topics, a Method tab and the Log), a short list of shortcuts that stays open beside the page, and a Method tab that says how every figure was derived and lists every typed or assumed value. Draft 0.3.1 added Shortcuts and Options that follow you down the page, text you typed and have not sent that survives a refresh, and figures that line up in the parentheses form.</p>
+<p class="pb-small" id="demo-draft">Stagecraft 0.4.6: one header, one detail slider and one Pin to top button on every page (the older header of the parley skill is replaced, never added beside it), and the open list of shortcuts never covers the detail slider (the slider moves down below it, or is held at the top while the list is open when the window is too short for both). Draft 0.3.3: Options now comes before Shortcuts, the Shortcuts control (and the ? key) toggles a list of the shortcuts right under it instead of opening a panel, Options has a Bind Shortcuts entry where you change any key, there are more shortcuts (tabs, items waiting for you, review rows, theme, copy as CSV, hidden columns), and the author status counts the publish time as a first sign of life. Draft 0.3.2 added named tabs (this page is split into Stores, Review list, and Notes and numbers, with two placeholder topics, a Method tab and the Log), a short list of shortcuts that stays open beside the page, and a Method tab that says how every figure was derived and lists every typed or assumed value. Draft 0.3.1 added Shortcuts and Options that follow you down the page, text you typed and have not sent that survives a refresh, and figures that line up in the parentheses form.</p>
 <p class="pb-small l1">Concise adds the store table notes and the review list. Verbose adds the extra explanations. Exhaustive adds the reference blocks at the bottom.</p>
 <p class="pb-small l2">Verbose: sales are the weekly point-of-sale totals; the change column compares with the week before.</p>
 
@@ -797,6 +809,8 @@ var PB_CONFIG = {
     "reader.tooltips": "auto",
     "reader.detail_default": "1",
     "reader.log_tab": "on",
+    "reader.tab_close": "extension",
+    "reader.tab_close_prompt": "off",
     "reader.shortcuts": "on",
     "reader.floating_menu": "on",
     "reader.floating_list": "on",
@@ -810,7 +824,12 @@ var PB_CONFIG = {
   },
   sources: [
     { name: "Point-of-sale totals", through: "2026-11-16" },
-    { name: "Supplier invoices", through: "2026-11-12", note: "invoices arrive four days late" }
+    { name: "Supplier invoices", through: "2026-11-12", note: "invoices arrive four days late" },
+    { name: "Recipe book", through: "2026-10-02", kind: "document" }
+  ],
+  dates: [
+    { label: "Order cut-off", date: "2026-11-20", time: "17:00", key: true },
+    { label: "Price review", date: "2026-12-01" }
   ],
   commit_delay_s: /selftest/.test(location.hash) ? 0.6 : 0,
   signer_labels: { "u_demo1": "Head baker" },
@@ -992,6 +1011,27 @@ var PB_CONFIG = {
       } finally { if (had) document.documentElement.setAttribute("data-home", had); else document.documentElement.removeAttribute("data-home"); PB.store.set("theme", "auto"); }
       return out.length ? out.join("; ") : true;
     });
+    await T("tab close: a choice sets the attribute and posts the signal, off posts 0 and removes it, an answer from the extension clears the hint", async function () {
+      var got = [], out = [], h = document.documentElement, was = PB.store.get("tabclose");
+      var on = function (e) { if (e.data && e.data.type === "pb-tab-close") got.push(e.data.idleMin); };
+      window.addEventListener("message", on);
+      var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      try {
+        PB.store.set("tabclose", "60"); await wait(60);
+        if (h.getAttribute("data-pb-close-idle") !== "60") out.push("attribute after 60: " + h.getAttribute("data-pb-close-idle"));
+        if (got[got.length - 1] !== 60) out.push("signal after 60: " + got.join(","));
+        window.dispatchEvent(new MessageEvent("message", { data: { type: "pb-tab-close-ack", v: 1, present: true, idleMin: 60 } })); await wait(1100);
+        if (PB.tabClose.hint()) out.push("hint after an answer: " + PB.tabClose.hint());
+        PB.store.set("tabclose", "off"); await wait(60);
+        if (h.hasAttribute("data-pb-close-idle")) out.push("attribute still there after off");
+        if (got[got.length - 1] !== 0) out.push("signal after off: " + got.join(","));
+        var n = got.length; PB.store.set("tabclose", "extension"); await wait(60);
+        if (got.length !== n) out.push("extension sent a signal: " + got.join(","));
+        PB.store.set("tabclose", "30"); await wait(1200);
+        if (!/Nothing will close this tab/.test(PB.tabClose.hint())) out.push("no hint after a second with no answer");
+      } finally { window.removeEventListener("message", on); PB.store.set("tabclose", was); await wait(60); }
+      return out.length ? out.join("; ") : true;
+    });
     await T("tables: no scroll box and no max height around any table", function () { var bad = []; Array.prototype.forEach.call(document.querySelectorAll("table.pb-table"), function (t) { var p = t; while (p && p !== document.body) { var cs = getComputedStyle(p); if (cs.overflowX !== "visible" || cs.overflowY !== "visible") bad.push(p.id || p.tagName); if (p !== t && cs.maxHeight !== "none") bad.push("max-height " + (p.id || p.tagName)); p = p.parentElement; } if (getComputedStyle(t).maxHeight !== "none") bad.push("table max-height"); }); return !bad.length || bad.join(","); });
     await T("fit: the page does not scroll sideways at this width", function () { var r = document.documentElement; return r.scrollWidth <= r.clientWidth + 1 || "scrollWidth " + r.scrollWidth + " > " + r.clientWidth; });
     await T("fit: low-priority columns are hidden first, and only when needed", function () { var c = P.get(stores).columns(), auto = c.filter(function (x) { return x.auto; }).map(function (x) { return x.key; }); var r = stores.getBoundingClientRect(); if (!auto.length) { return (innerWidth >= 600 && r.right <= innerWidth + 1) || "narrow window but nothing hidden, right edge " + r.right; } var noPrio = auto.filter(function (k) { return ["Store", "Region", "Status", "Weekly sales", "Change"].indexOf(k) >= 0; }); return (auto.indexOf("Notes") >= 0 && !noPrio.length && !stores._pbT.chip.hidden && /to fit the screen/.test(stores._pbT.chip.textContent) && r.right <= innerWidth + 1) || "auto=" + auto.join(",") + " chip=" + stores._pbT.chip.textContent; });
@@ -1019,7 +1059,7 @@ var PB_CONFIG = {
       var S = PB.settings, bad = []; if (!Object.isFrozen(S)) return "not frozen";
       var before = S["layout.density"]; try { S["layout.density"] = "compact"; } catch (e) {} if (S["layout.density"] !== before) return "writable";
       Object.keys(CATD).forEach(function (k) { if (S[k] !== CATD[k]) bad.push(k + "=" + S[k]); });
-      return (!bad.length && Object.keys(S).length === 35 && PB.settingsFrom.length === 35) || "differs: " + bad.join(",") + " keys=" + Object.keys(S).length;
+      return (!bad.length && Object.keys(S).length === 37 && PB.settingsFrom.length === 37) || "differs: " + bad.join(",") + " keys=" + Object.keys(S).length;
     });
     await T("settings: the Options panel lists the page defaults, and a reader's saved choice wins over a default", function () {
       if (!$("pb-opt-defaults")) return "no Page defaults block";
@@ -1205,11 +1245,24 @@ var PB_CONFIG = {
     await go("stores");
     await T("data through: sources oldest first, each as its name and then its date; the one behind the newest is marked; no date or name breaks", function () {
       var f = $("pb-fresh"); if (!f) return "no block";
-      var n = Array.prototype.map.call(f.querySelectorAll(".pb-src-n"), function (e) { return e.textContent; }).join("|"), dts = Array.prototype.map.call(f.querySelectorAll(".pb-date"), function (e) { return e.textContent; }).join("|");
-      if (n !== "Supplier invoices|Point-of-sale totals" || dts !== "12 Nov 2026|16 Nov 2026") return n + " / " + dts;
+      var n = Array.prototype.map.call(f.querySelectorAll(".pb-src-n"), function (e) { return e.textContent; }).join("|"), dts = Array.prototype.map.call(f.querySelectorAll(".pb-src .pb-date"), function (e) { return e.textContent; }).join("|");
+      if (n !== "Supplier invoices|Point-of-sale totals|Recipe book" || dts !== "12 Nov 2026|16 Nov 2026|2 Oct 2026") return n + " / " + dts;
       var b = f.querySelectorAll("[data-behind]"); if (b.length !== 1 || b[0].querySelector(".pb-src-n").textContent !== "Supplier invoices" || !/^behind/.test(b[0].querySelector(".pb-behind").textContent)) return "behind marker";
       var bad = []; Array.prototype.forEach.call(f.querySelectorAll(".pb-date, .pb-src-n"), function (e) { var lh = parseFloat(getComputedStyle(e).lineHeight); if (e.getBoundingClientRect().height > lh * 1.5) bad.push(e.textContent); });
       return !bad.length || "wrapped: " + bad.join("|");
+    });
+    await T("important dates: the key date is on top and set apart, the others follow; a document is dated and never behind", function () {
+      var f = $("pb-fresh"); if (!f) return "no block";
+      var t = f.querySelector(".pb-fresh-t"); if (!t || t.textContent !== "Important dates") return "title";
+      var dts = f.querySelectorAll(".pb-dt"); if (dts.length !== 2 || !dts[0].hasAttribute("data-key") || dts[0].querySelector(".pb-dt-n").textContent !== "Order cut-off" || dts[0].querySelector(".pb-date").textContent !== "20 Nov 2026 17:00") return "key date";
+      if (dts[1].hasAttribute("data-key") || dts[1].querySelector(".pb-date").textContent !== "1 Dec 2026") return "second date";
+      var doc = f.querySelector('.pb-src[data-kind="document"]'); if (!doc || doc.hasAttribute("data-behind") || !/^dated /.test(doc.querySelector(".pb-src-l").textContent)) return "document";
+      if (parseInt(getComputedStyle(dts[0].querySelector(".pb-dt-n")).fontWeight, 10) < 600) return "key date not set apart";
+      return true;
+    });
+    await T("total rows: a row marked pb-total has a heavy rule above and below and bold figures", function () {
+      var tb = document.createElement("table"); tb.className = "pb-table"; tb.innerHTML = "<tfoot><tr class='pb-total'><td>Total</td><td>1</td></tr></tfoot>"; document.body.appendChild(tb);
+      var cs = getComputedStyle(tb.querySelector("td")), ok = parseFloat(cs.borderTopWidth) >= 2 && parseFloat(cs.borderBottomWidth) >= 2 && parseInt(cs.fontWeight, 10) >= 700; tb.remove(); return ok || "style";
     });
     await T("data through: floating at the right with the band kept at wide widths, in the header flow (covering nothing) when the window is narrow", function () {
       LAY.run(); var f = $("pb-fresh"), cs = getComputedStyle(f), r = f.getBoundingClientRect(), main = $("ah-panel-main").getBoundingClientRect(), gap = 32;
@@ -1325,13 +1378,13 @@ var PB_CONFIG = {
 </script>
 <!-- PB:SCRIPT -->
 <script>
-/* Stagecraft 0.4.4. One global, PB. One page config object, PB_CONFIG, defined by the page before this script.
+/* Stagecraft 0.4.6. One global, PB. One page config object, PB_CONFIG, defined by the page before this script.
    Everything is driven by data attributes; see BUILD_NOTES.md for the API. Plain JavaScript, no build step. */
 (function () {
 "use strict";
 var d = document, root = d.documentElement;
 var PB = window.PB = window.PB || {};
-PB.version = "0.4.4";
+PB.version = "0.4.6";
 var CFG = window.PB_CONFIG = window.PB_CONFIG || {};
 var readyResolve; PB.ready = new Promise(function (r) { readyResolve = r; });
 PB.warnings = [];
@@ -1362,13 +1415,13 @@ CFG.key = CFGKEY;
 var CATDEF = { "layout.page_width": "wide", "layout.max_width_px": 1440, "layout.text_blocks": "match", "layout.measure_ch": 75, "layout.spare_width": "side_by_side", "layout.density": "comfortable", "layout.float_gap_px": 32,
   "tables.rows": "one_line", "tables.long_text": "shrink_then_widen", "tables.min_font_px": 11, "tables.narrow_screen": "drop_columns", "tables.filter_box_rows": 8, "tables.column_tools": "on",
   "numbers.currency": "USD", "numbers.money_decimals": "0", "numbers.negatives": "parentheses", "numbers.currency_label": "totals", "numbers.percent_decimals": "1",
-  "reader.theme": "auto", "reader.contrast": "high", "reader.palette": "neutral", "reader.palette_map": {}, "reader.tooltips": "auto", "reader.detail_default": "1", "reader.log_tab": "on", "reader.shortcuts": "on", "reader.floating_menu": "on", "reader.floating_list": "on", "reader.bind_shortcuts": "on", "reader.shortcut_keys": {}, "links.claude_pages": "browser",
+  "reader.theme": "auto", "reader.contrast": "high", "reader.palette": "neutral", "reader.palette_map": {}, "reader.tooltips": "auto", "reader.detail_default": "1", "reader.log_tab": "on", "reader.tab_close": "extension", "reader.tab_close_prompt": "off", "reader.shortcuts": "on", "reader.floating_menu": "on", "reader.floating_list": "on", "reader.bind_shortcuts": "on", "reader.shortcut_keys": {}, "links.claude_pages": "browser",
   "header.author": "full", "freshness.placement": "float_right", "feedback.undo_countdown": "when_item_moves", "feedback.undo_seconds": 5 };
 var CHOICE = { "layout.page_width": ["wide", "fill", "reading"], "layout.text_blocks": ["match", "measure"], "layout.spare_width": ["side_by_side", "leave"], "layout.density": ["comfortable", "compact"],
   "tables.rows": ["one_line", "wrap"], "tables.long_text": ["shrink_then_widen", "widen", "wrap", "cut"], "tables.narrow_screen": ["drop_columns", "page_scroll", "stack"], "tables.column_tools": ["on", "off"],
   "numbers.money_decimals": ["0", "2"], "numbers.negatives": ["parentheses", "minus"], "numbers.currency_label": ["totals", "every", "none"], "numbers.percent_decimals": ["0", "1", "2"],
   "reader.theme": ["auto", "dark", "light"], "reader.contrast": ["high", "standard"], "reader.palette": ["neutral", "workspace", "home"], "reader.tooltips": ["auto", "hover", "click"], "reader.detail_default": ["0", "1", "2", "3"],
-  "reader.log_tab": ["on", "hidden", "off"], "reader.shortcuts": ["on", "off"], "reader.floating_menu": ["on", "off"], "reader.floating_list": ["on", "off"], "reader.bind_shortcuts": ["on", "off"], "links.claude_pages": ["browser", "app"], "header.author": ["full", "name", "off"], "freshness.placement": ["float_right", "float_left", "header"], "feedback.undo_countdown": ["when_item_moves", "always", "never"] };
+  "reader.log_tab": ["on", "hidden", "off"], "reader.tab_close": ["extension", "off", "15", "30", "60", "120"], "reader.tab_close_prompt": ["off", "on"], "reader.shortcuts": ["on", "off"], "reader.floating_menu": ["on", "off"], "reader.floating_list": ["on", "off"], "reader.bind_shortcuts": ["on", "off"], "links.claude_pages": ["browser", "app"], "header.author": ["full", "name", "off"], "freshness.placement": ["float_right", "float_left", "header"], "feedback.undo_countdown": ["when_item_moves", "always", "never"] };
 var MAPSET = { "reader.palette_map": 1, "reader.shortcut_keys": 1 };   /* settings whose value is a map */
 var RANGE = { "layout.max_width_px": [320, 4000], "layout.measure_ch": [45, 110], "layout.float_gap_px": [0, 200], "tables.min_font_px": [8, 20], "tables.filter_box_rows": [0, 100000], "feedback.undo_seconds": [0, 30] };
 function settingOk(id, v) {
@@ -1511,6 +1564,8 @@ PB.store = {
   onChange: function (fn) { LISTEN.push(fn); },
   schema: SCHEMA
 };
+PB.store.define("tabclose", { "default": SET["reader.tab_close"], allowed: ["extension", "off", "15", "30", "60", "120"] });
+PB.store.define("tabclose_seen", { "default": false, allowed: [true, false] });
 PB.store.define("theme", { "default": SET["reader.theme"], allowed: ["auto", "dark", "light"] });
 PB.store.define("detail", { "default": DETAIL0, allowed: [0, 1, 2, 3] });
 PB.store.define("railpos", { "default": "side", allowed: ["side", "top"] });
@@ -1823,7 +1878,7 @@ function renderOptions() {
         if (o.type === "toggle") { ctl = el("input"); ctl.type = "checkbox"; ctl.checked = !!optValue(o.name); ctl.addEventListener("change", function () { PB.store.set(o.name, ctl.checked); }); }
         else if (o.type === "select") { ctl = el("select"); (o.allowed || []).forEach(function (v, i) { var op = el("option", null, o.labels && o.labels[i] != null ? o.labels[i] : String(v)); op.value = String(i); ctl.append(op); }); ctl.value = String((o.allowed || []).indexOf(optValue(o.name))); ctl.addEventListener("change", function () { PB.store.set(o.name, o.allowed[+ctl.value]); }); }
         else { ctl = el("input"); ctl.type = "text"; ctl.value = optValue(o.name) == null ? "" : String(optValue(o.name)); ctl.addEventListener("change", function () { PB.store.set(o.name, ctl.value); }); }
-        ctl.id = id; optEls[o.name] = ctl; row.append(lab, ctl);
+        ctl.id = id; optEls[o.name] = ctl; row.append(lab, ctl); if (typeof o.hint === "function") { var hn = el("span", "pb-opt-note", o.hint()); hn.id = id + "-hint"; row.style.flexWrap = "wrap"; row.append(hn); }
       }
       wrap.append(row);
     });
@@ -3030,22 +3085,41 @@ var FRESH = null, FRESHW = 184;   /* 184 px: two-word source names such as "Supp
 /* 0.3.3 (a reader's request, 2026-11-19: "This should also have the hh:mm in 23:59 format"): a value that carries a time shows it, 24-hour, after the date; a date alone stays a date */
 function dayText(v) { var m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:\s*([A-Z]{2,4})\b)?)?/.exec(String(v)); if (!m) return String(v); return (+m[3]) + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+m[2] - 1] + " " + m[1] + (m[4] ? " " + m[4] + ":" + m[5] + (m[6] ? " " + m[6] : "") : ""); }
 function throughKey(v) { var m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v)); if (m) return m[1]; var ms = parseWhen(v); return ms == null ? String(v) : new Date(ms).toISOString().slice(0, 10); }
-function buildFresh() { /* one source: "Data through 30 Jan 2026". Several: each source as its name, then its date, oldest first (ties keep the page's order); a source behind the newest is marked */
+function buildFresh() { /* 0.4.6: the block is "Important dates" on every page. PB_CONFIG.dates lists dated events ({ label, date, time, key, note }); the key date is shown first and set apart (the first one marked key, else the first one). Under it, "Data through": one source, one line; several, each as its name then its date, oldest first (ties keep the page's order). A source of kind "feed" (the default) is behind when another feed has later data; a source of kind "document" is dated, and never behind */
   var src = Array.isArray(CFG.sources) ? CFG.sources.filter(function (x) { return x && x.name && x.through; }) : [];
-  if (!src.length || !$("pb-top")) return;
-  var box = el("aside", "pb-fresh"); box.id = "pb-fresh"; box.setAttribute("aria-label", "Data through"); box.setAttribute("data-float", "0");
-  var rows = src.map(function (x, i) { return { s: x, i: i, k: throughKey(x.through) }; }).sort(function (a, b) { var x = String(a.s.through), y = String(b.s.through); return a.k < b.k ? -1 : (a.k > b.k ? 1 : (x < y ? -1 : (x > y ? 1 : a.i - b.i))); }), newest = rows[rows.length - 1].k;   /* same day: by time, then the page's order */
-  if (rows.length === 1) { var one = el("span", "pb-fresh-l"); one.append("Data through ", el("b", "pb-date", dayText(rows[0].s.through))); box.append(one); if (rows[0].s.note) box.append(el("span", "pb-fresh-note", rows[0].s.note)); }
-  else {
-    box.append(el("span", "pb-fresh-t", "Data through"));
-    var list = el("div", "pb-srcs");
-    rows.forEach(function (o) {
-      var r = o.s, item = el("div", "pb-src");
-      item.append(el("span", "pb-src-n", String(r.name)), el("b", "pb-date pb-src-d", dayText(r.through)));
-      if (o.k < newest) { item.setAttribute("data-behind", "1"); item.append(el("span", "pb-behind", "behind" + (r.note ? ": " + r.note : ""))); } else if (r.note) item.append(el("span", "pb-fresh-note", r.note));
-      list.append(item);
+  var dts = Array.isArray(CFG.dates) ? CFG.dates.filter(function (x) { return x && x.label && x.date; }) : [];
+  if ((!src.length && !dts.length) || !$("pb-top")) return;
+  var RULE = "A feed is behind when another feed has later data. A document is dated, and is never behind.";
+  var box = el("aside", "pb-fresh"); box.id = "pb-fresh"; box.setAttribute("aria-label", "Important dates"); box.setAttribute("data-float", "0");
+  box.append(el("span", "pb-fresh-t", "Important dates"));
+  if (dts.length) {
+    var ki = 0; dts.forEach(function (x, i) { if (x.key && !dts[ki].key) ki = i; });
+    var ord = [dts[ki]].concat(dts.filter(function (x, i) { return i !== ki; })), dl = el("div", "pb-dates");
+    ord.forEach(function (x, i) {
+      var it = el("div", "pb-dt" + (i === 0 ? " pb-dt-key" : "")); if (i === 0) it.setAttribute("data-key", "1");
+      it.append(el("span", "pb-dt-n", String(x.label)), el("b", "pb-date pb-dt-d", dayText(String(x.date) + (x.time ? " " + x.time : ""))));
+      if (x.note) it.append(el("span", "pb-fresh-note", String(x.note)));
+      dl.append(it);
     });
-    box.append(list);
+    box.append(dl);
+  }
+  if (src.length) {
+    var rows = src.map(function (x, i) { return { s: x, i: i, k: throughKey(x.through), doc: String(x.kind || "feed").toLowerCase() === "document" }; }).sort(function (a, b) { if (a.doc !== b.doc) return a.doc ? 1 : -1; var x = String(a.s.through), y = String(b.s.through); return a.k < b.k ? -1 : (a.k > b.k ? 1 : (x < y ? -1 : (x > y ? 1 : a.i - b.i))); });   /* feeds first, then documents; same day: by time, then the page's order */
+    var feeds = rows.filter(function (o) { return !o.doc; }), newest = feeds.length ? feeds[feeds.length - 1].k : "";
+    if (rows.length === 1) { var one = el("span", "pb-fresh-l"); one.append(rows[0].doc ? "Dated " : "Data through ", el("b", "pb-date", dayText(rows[0].s.through))); box.append(one); if (rows[0].s.note) box.append(el("span", "pb-fresh-note", rows[0].s.note)); }
+    else {
+      var sub = el("span", "pb-fresh-t pb-fresh-sub", "Data through"); sub.title = RULE; box.append(sub);
+      var list = el("div", "pb-srcs");
+      rows.forEach(function (o) {
+        var r = o.s, item = el("div", "pb-src");
+        item.append(el("span", "pb-src-n", String(r.name)));
+        if (o.doc) { item.setAttribute("data-kind", "document"); var dd = el("span", "pb-src-l"); dd.append("dated ", el("b", "pb-date", dayText(r.through))); item.append(dd); }
+        else item.append(el("b", "pb-date pb-src-d", dayText(r.through)));
+        if (!o.doc && o.k < newest) { item.setAttribute("data-behind", "1"); item.append(el("span", "pb-behind", "behind" + (r.note ? ": " + r.note : ""))); } else if (r.note) item.append(el("span", "pb-fresh-note", r.note));
+        list.append(item);
+      });
+      box.append(list);
+    }
   }
   $("pb-top").appendChild(box); FRESH = box;
 }
@@ -3444,6 +3518,7 @@ function registerOptions() {
     PB.options.add({ type: "button", label: "Reset column order", section: "Tables", onClick: function () { PB.table.resetOrderAll(); PB.toast("Column order reset"); } });
   }
   if (!LOGOFF) PB.options.add({ name: "showlog", label: "Show the Log tab", type: "toggle", "default": SET["reader.log_tab"] === "on", section: "Page", onChange: function (v) { if (!tabLog || CFG.log === false) return; tabLog.hidden = !v; if (!v && activeTab === "log") showTab("main"); } });
+  PB.options.add({ name: "tabclose", label: "Close this tab when idle", type: "select", allowed: TCVALUES, labels: ["Follow the extension's own setting", "Never close this tab", "After 15 minutes", "After 30 minutes", "After 1 hour", "After 2 hours"], "default": SET["reader.tab_close"], section: "Page", hint: function () { return TC.hint; }, onChange: function (v) { if (String(v) === TC.last) return; TC.last = String(v); PB.store.set("tabclose_seen", true); tcSend(); } });
   if (SHORTCUTS_ON) PB.options.add({ type: "button", label: "Bind Shortcuts", section: "Page", note: BINDING_ON ? "Change the key of any shortcut." : "Changing shortcuts is turned off in your settings (reader.bind_shortcuts).", disabled: !BINDING_ON, onClick: function () { openBind(); } });
   PB.options.add({ type: "button", label: "Reset view", section: "Page", note: "Clears filters, sorting, hidden columns, the tab and the detail level in this page.", onClick: function () { PB.view.reset(); PB.toast("View reset"); } });
   PB.options.add({ type: "button", label: "Reset all options", section: "Page", note: "Puts every option in this panel back to the page default.", onClick: function () { PB.store.reset(); TABLES.forEach(function (T) { PB.table.pulled("tbl." + T.key); }); PB.toast("Options reset"); } });
@@ -3528,13 +3603,42 @@ function initLinks() {
   }, true);
 }
 
+/* ---------- 0.4.5: the tab that closes itself. This page only SAYS how long a tab may sit idle; a browser extension (the tab-closer) closes it. The signal is window.top.postMessage({ type: "pb-tab-close", v: 1, idleMin: N }, "*"), sent on load when the reader has chosen something and again on every change, idleMin 0 when the reader turns it off (0 is how the extension learns "off" for this tab); data-pb-close-idle="N" on the html element is the fallback, removed when off. "extension" (the default) sends nothing and the extension keeps its own setting. The extension answers the sending frame with { type: "pb-tab-close-ack", v: 1, present: true, idleMin }; with no answer within 1 second one plain line says nothing will close the tab. The choice is the reader's own, in this browser only (pb.<key>.tabclose). ---------- */
+var TCVALUES = ["extension", "off", "15", "30", "60", "120"], TC = { acked: false, hint: "", timer: 0, last: String(PB.store.get("tabclose")) };
+function tcMinutes(v) { v = String(v); return v === "extension" ? null : (v === "off" ? 0 : Number(v)); }
+function tcHint(text) { TC.hint = text; var h = $("pb-opt-tabclose-hint"); if (h) h.textContent = text; }
+function tcSend() {
+  clearTimeout(TC.timer); var n = tcMinutes(PB.store.get("tabclose"));
+  if (n === null) { root.removeAttribute("data-pb-close-idle"); tcHint(""); return; }
+  if (n > 0) root.setAttribute("data-pb-close-idle", String(n)); else root.removeAttribute("data-pb-close-idle");
+  try { (window.top || window).postMessage({ type: "pb-tab-close", v: 1, idleMin: n }, "*"); } catch (e) { }
+  TC.acked = false; tcHint("");
+  if (n === 0) return;
+  TC.timer = setTimeout(function () {
+    if (TC.acked || tcMinutes(PB.store.get("tabclose")) === 0) return;
+    var link = typeof CFG.tabcloseHelp === "string" ? CFG.tabcloseHelp : "";
+    tcHint("Nothing will close this tab: no tab-closer extension answered in this browser." + (link ? " To install it: " + link : ""));
+  }, 1000);
+}
+PB.tabClose = { hint: function () { return TC.hint; } };
+window.addEventListener("message", function (ev) { var m = ev && ev.data; if (m && typeof m === "object" && m.type === "pb-tab-close-ack" && m.v === 1 && m.present === true) { TC.acked = true; tcHint(""); } });
+function tcForm() {
+  /* the one-time form: shown only when reader.tab_close_prompt is on and this reader has not chosen or skipped on this page yet */
+  if (SET["reader.tab_close_prompt"] !== "on" || PB.store.get("tabclose_seen")) return;
+  var f = el("div", "pb-tcform"); f.id = "pb-tcform"; f.setAttribute("role", "group"); f.setAttribute("aria-label", "Close this tab when idle");
+  f.append(el("p", null, "Close this tab after it has sat idle? A tab-closer extension does the closing; this page only tells it how long."));
+  function done(v) { PB.store.set("tabclose_seen", true); if (v) { TC.last = v; PB.store.set("tabclose", v); tcSend(); } f.remove(); }
+  [["off", "Never"], ["15", "15 minutes"], ["30", "30 minutes"], ["60", "1 hour"], ["120", "2 hours"]].forEach(function (c) { f.append(btn(c[1], "pb-btn", function () { done(c[0]); })); });
+  f.append(btn("Skip", "pb-link", function () { done(""); }));
+  d.body.append(f);
+}
 /* ---------- start ---------- */
 function init() {
   if (!$("pb-top")) { warn("The PB:HEADER markup is missing, so Stagecraft did not start."); readyResolve(false); return; }
   PBTOP = $("pb-top"); isolateForeign();
   d.body.setAttribute("data-playbook", PB.version); root.setAttribute("data-ws", "default");
   buildShell(); initHeader(); initRail(); buildFresh(); applyAttrs(); buildLog();
-  registerKeys(); registerOptions();
+  registerKeys(); registerOptions(); tcSend(); tcForm();
   function toggleOptions(from) { if (PB.options.isOpen()) PB.options.close(); else PB.options.open(from); }
   var gear = $("pb-gear"); gear.addEventListener("click", function () { toggleOptions(gear); });
   var kbtn = $("pb-keys-btn"); if (kbtn && !SHORTCUTS_ON) kbtn.hidden = true; if (kbtn) kbtn.addEventListener("click", toggleList);   /* 0.3.3: the Shortcuts control toggles the list */

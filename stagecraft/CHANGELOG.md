@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.4.6 text fixes, 2026-12-08 (the include file and its version are unchanged)
+
+- New `scripts/host_publish_check.py` and `tests/test_host_publish_check.py`: the check a publishing host runs on one page before storing it. It removes comments that name the owner (the owner's word list comes from the host), parses every inline script, and exits 0 to store the page or 1 to refuse it, with one "refused:" line per problem. Read its header.
+- `references/components.md` names `references/include-spec.md` as the reference for the include file.
+- SKILL.md: "While `coach.tips` is on" named a value the option does not have; it now says unless `off`, with the two other values. The Files section names the checks in `tests/`, and step 5 of "Building a page" names the host check.
+
+## 0.4.6, 2026-12-04: Important dates, feed or document, total rows
+
+- Six points out of a review of a Stagecraft page.
+- The floating block is now "Important dates" on every page. `PB_CONFIG.dates` lists dated events (`label`, `date`, `time`, `key`, `note`); the key date (the one marked `key`, else the first) is shown first and set apart; "Data through" sits beneath as its own part. A page with no `dates` shows the same block as before under the new title.
+- "Behind" is defined: a source has a `kind`, "feed" (the default) or "document". Only a feed can be behind, and only against the newest feed; a document shows "dated <date>" and is never behind. The rule is the tooltip of the "Data through" title.
+- A table row with `class="pb-total"` is a total row: heavy rule above and below, a tinted band, bold figures. It belongs in the tfoot so that sorting leaves it at the bottom.
+- Skill text: a headline card whose series exists carries it; notes under a table are three or four bullets, each opening with its figure or date in bold.
+- No setting default changed. Existing pages keep working: `sources` without `kind` are feeds.
+
+## 0.4.5, 2026-12-02: shorter SKILL.md and references (no behaviour change)
+
+- Moved word for word into the new `references/include-spec.md`, read only when changing the include file or the scripts: the pixel rules of the floating Options, Shortcuts and list of shortcuts, the reader-side notes of components.md (list of shortcuts, Bind Shortcuts, idle tab, author status, unsent text, link mechanics), the four test rows of the Files table, the full scrub text, and "Limits of this release".
+- SKILL.md says the older parley header is replaced in one place (step 2 of "Building a page"), not four. The scrub section is shorter.
+- The publish check section and the setting `check.mode` now say that the hook applies only where `hooks/stagecraft_gate.py` is registered in the person's settings file.
+- `references/layout.md`, "Check before publishing": kept as the by-eye list, with a first line that says what the self-test already covers.
+- Description cut from 862 to 337 characters, trigger words kept (publish a page, dashboard, report, tracker, a page that looks wrong).
+- Version stays 0.4.5: no script, include file, demo or setting default changed.
+
+## 0.4.5: close an idle tab (a signal, not a closer)
+
+- A page can now tell a tab-closer browser extension how long its tab may sit idle. Options, Close this tab when idle: follow the extension's own setting (the default, nothing is sent), never, or after 15 minutes, 30 minutes, 1 hour or 2 hours. The choice is the reader's own, per page, kept in that browser only.
+- The signal is window.top.postMessage({ type: "pb-tab-close", v: 1, idleMin: N }, "*"), sent at load when a choice is on and again on every change; idleMin 0 means off. data-pb-close-idle="N" on the html element is a fallback and is removed when off. The extension answers { type: "pb-tab-close-ack", v: 1, present: true, idleMin }; with no answer in one second the page says in one plain line that nothing will close the tab, and adds the address in PB_CONFIG.tabcloseHelp when the page gives one. The page itself never closes anything.
+- Two settings: reader.tab_close (the default choice, "extension") and reader.tab_close_prompt ("off" by default; "on" shows a small skippable form once per page and browser).
+- The demo page's self-test checks the signal, the attribute, off, no choice and the answer.
+
 ## 0.4.4: page colours "home"
 
 - reader.palette gains "home": the whole page wears its account home's palette (orange, purple, green, yellow, blue or pink), light and dark, always high contrast. The colour comes from the page's own header home (PB_CONFIG.header.home, upper or lower case) or, with none, from the account's entry in reader.palette_map. With neither the neutral palette stays and one warning says why. The default stays "neutral"; no default is changed by this release.

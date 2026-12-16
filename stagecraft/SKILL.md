@@ -1,12 +1,12 @@
 ---
 name: stagecraft
 argument-hint: "[new <what the page is for> | check <page file> | apply <page file> | settings]"
-description: How to build, lay out and publish an artifact page so it fits the person who reads it. Use it every time you are about to publish or republish an artifact page (a parley is the exception, the parley skill's own template builds it), and whenever someone asks for a dashboard, report, tracker, review list, status page or internal tool as a page, complains that a page looks wrong (text in a narrow strip, cut-off content, wasted space, a table that wraps or scrolls inside a box), asks where a page should live or why they cannot see one, or wants to change how their pages look or behave. One include file gives a page an author header, an Options panel, themes, sortable and filterable tables, tooltips with history, summary cards, signed rulings and an answer box. The person's own settings decide the rest, and on first use you propose those settings to them.
+description: Build, lay out and publish an artifact page that fits its reader. Use before every publish or republish of a page (a parley is the exception), for a dashboard, report, tracker, review list or status page, or when a page looks wrong (narrow strip, cut-off content, wasted space, a table that scrolls in a box), or to change page settings.
 ---
 
 # Stagecraft
 
-Version 0.4.4. A page built with stagecraft behaves like a small app: it fits the window it is opened in, its tables can be sorted, filtered and rearranged, it remembers how its reader set it up, and it can ask its reader a question and carry the answer back to the session that made it.
+Version 0.4.6. A page built with stagecraft behaves like a small app: it fits the window it is opened in, its tables can be sorted, filtered and rearranged, it remembers how its reader set it up, and it can ask its reader a question and carry the answer back to the session that made it.
 
 Stagecraft has two halves, and the split matters.
 
@@ -19,7 +19,7 @@ Stagecraft has two halves, and the split matters.
 
 - `/stagecraft new <what the page is for>`: build a page for that purpose. Read the settings first ("Before you build"), then follow "Building a page".
 - `/stagecraft check <page file>`: run the publish check on that file without publishing it. Give `hooks/stagecraft_gate.py` one JSON object on standard input, `{"tool_name": "Artifact", "tool_input": {"file_path": "<the page file>"}}`, and report in plain words what it printed: nothing means the page passes; a reminder names what is missing; a refusal names the mark and the fix.
-- `/stagecraft apply <page file>`: add the stagecraft parts to a page that already exists: `python scripts/inject_stagecraft.py <page file> --seat <author> --session <session id> --key <page-key>`. It is safe to run twice. Stagecraft replaces the older artifact header of the parley skill (a page never carries both): if the page has that header, the script removes it and carries its author values (seat, session, account, headless, questions, published, period) into `PB_CONFIG.header`, and if it cannot find the older header whole it changes nothing and says what it found. Then check the layout at three widths, as step 5 of "Building a page" says.
+- `/stagecraft apply <page file>`: add the stagecraft parts to a page that already exists: `python scripts/inject_stagecraft.py <page file> --seat <author> --session <session id> --key <page-key>`. It is safe to run twice, and it replaces an older parley header (step 2 of "Building a page"). Then check the layout at three widths, as step 5 of "Building a page" says.
 - `/stagecraft settings`: show the person's settings (`python scripts/options.py show`) and change one when they say so (`python scripts/options.py set <id> <value>`), telling them in one line how to undo it.
 
 ## Before you build: read the settings
@@ -50,7 +50,7 @@ When the person corrects a page ("stop wrapping the rows", "why is this on the o
 
 If no option covers what they want, do it for this page, say that no setting exists for it yet, and propose one to the skill's owner (an id, the choices, a default, and the `recommend` text). Do not write the preference into this file.
 
-While `coach.tips` is on, add one line when you hand over a page naming the single setting that most shaped it and how to change it. One, not a list.
+Unless `coach.tips` is `off` (`first_pages`, the default, means the first five pages; `always` every page), add one line when you hand over a page naming the single setting that most shaped it and how to change it. One, not a list.
 
 ## Principles
 
@@ -62,7 +62,7 @@ While `coach.tips` is on, add one line when you hand over a page naming the sing
 
 **3a. A link keeps the reader where they are.** A link from one page to another opens a new tab in the same browser; it never throws the reader into another program. A browser with a Claude app installed will hand an ordinary link to that app unless the page prevents it, so the include file writes links to Claude pages in the form that stays in the browser, and gives the reader a switch for the other way (`links.claude_pages`). Write plain links and let the include file do this; `references/components.md` has the mechanics.
 
-**4. A page says only what is true about itself, starting with how current it is.** Every page that shows data carries a "data through" date: the last date the data covers, not the time the page was published. Give it with its time, 24-hour (`through: "2026-01-30 17:45"`), whenever the source has one; a date alone is for a source that only exists by the day. When the data comes from several sources, each source gets its own date, because a page is only as current as its oldest source and the reader needs to see which one that is. `freshness.placement` decides where the dates sit; by default they float at the right edge so they stay in view. No dead controls: a page opened without a capability says so in one line and offers a copy button instead. No invented history: a figure gets a sparkline only when the series exists. No promise that a comment reaches a session unless the header says a session is watching.
+**4. A page says only what is true about itself, starting with how current it is.** Every page that shows data carries a "data through" date: the last date the data covers, not the time the page was published. Give it with its time, 24-hour (`through: "2026-01-30 17:45"`), whenever the source has one; a date alone is for a source that only exists by the day. When the data comes from several sources, each source gets its own date, because a page is only as current as its oldest source and the reader needs to see which one that is. A source is a feed (the default) or a document (`kind: "document"`): only a feed can be behind another feed; a document shows "dated <date>", because a draft from two weeks ago is not late, there is just no newer draft. The block is called "Important dates": a page with a deadline lists it in `dates` (`{ label, date, time, key: true }`) and the key date sits on top, set apart, with "Data through" beneath it. `freshness.placement` decides where the dates sit; by default they float at the right edge so they stay in view. No dead controls: a page opened without a capability says so in one line and offers a copy button instead. No invented history: a figure gets a sparkline only when the series exists. No promise that a comment reaches a session unless the header says a session is watching.
 
 **5. A page lives where its session lives, and old links keep working.** Follow `publish.home` and `publish.when_session_moves`. By default a page is published under the account of the session that maintains it, so a page made in one workspace starts in that workspace; when the session moves, the page moves with it in the same turn and the old copy becomes a short notice that links to the new one. `references/publishing.md` has the steps, including publishing as another account.
 
@@ -85,7 +85,8 @@ var PB_CONFIG = {
   tab: "Store review",             // the first tab's name: what this page is
   defaults: { /* options.py page-config */ },
   header: { seat: "author name", session: "session id", published: "2026-01-31 09:00", refresh_min: 60 },
-  sources: [                       // one line per data source: the last date its data covers
+  dates: [ { label: "Offer ends", date: "2026-02-15", time: "23:59", key: true } ],   // the key date goes first, set apart
+  sources: [                       // one line per data source: the last date its data covers (kind: "document" for a file: dated, never behind)
     { name: "Orders", through: "2026-01-30 17:45" },   // date and time when the source has a time
     { name: "Bank feed", through: "2026-01-28", note: "feed is two days behind" }
   ],
@@ -96,7 +97,7 @@ var PB_CONFIG = {
 ```
 
 4. Mark up what the page holds; you write no script for sorting, filtering, tooltips or rulings. `references/components.md` lists every part, the attribute that turns it on, and the keyboard shortcuts. A long page is split into named tabs: list them in `PB_CONFIG.tabs` (`[{ id: "stores", label: "Stores" }, ...]`) and mark each block of the page `data-pb-tab="stores"`; the include file adds the Log last. Content no tab claims stays above the tab bar. With one tab, keep naming it with `PB_CONFIG.tab`.
-5. Check the layout at three widths before you publish (see `references/layout.md`, "Check before publishing"). The demo page's self-test (`assets/demo-page.html#selftest`) shows what a passing page looks like.
+5. Check the layout at three widths before you publish (see `references/layout.md`, "Check before publishing"). The demo page's self-test (`assets/demo-page.html#selftest`) shows what a passing page looks like. A publishing host, or you by hand, can run `python scripts/host_publish_check.py <page.html>` on one page: it removes comments that name the owner, parses every inline script and exits 0 to store the page or 1 to refuse it, with one "refused:" line per problem.
 6. Publish with the capabilities the page uses, under the account `publish.home` names. Add a line to `log.versions`, and republish an existing page only as `publish.republish` says.
 
 Pages made from a ready-made Artifact type (slides, documents, sheets, a design canvas) are outside stagecraft: the type owns its page. So is a seat's parley: the parley skill's template builds that page and carries its own header, so the include file is never added to a parley and the parley skill's rules govern it. A page that should stay bare (a moved notice, a one-line status page) carries `<!-- stagecraft: exempt (reason) -->`.
@@ -107,7 +108,7 @@ Settings give defaults; these are the calls you still make for each page.
 
 - **What the page is for.** Name the first tab for it. Lead with the three to six figures a reader would ask for first (when `tables.lead_with_cards` is on), each one a filter on the table below.
 - **Which columns matter.** Give wide tables `data-priority` so a narrow screen drops the least important columns first.
-- **What needs explaining.** Write tooltips as `reader.tooltip_coverage` says: how a derived figure was computed, what an abbreviation or status word means. Put recurring terms in the glossary once.
+- **What needs explaining.** Write tooltips as `reader.tooltip_coverage` says: how a derived figure was computed, what an abbreviation or status word means. Put recurring terms in the glossary once. A headline card whose series exists carries it (`data-series`), so the trend shows on hover; the publish check notes a money card without one. Put a total row in the table's `tfoot` with `class="pb-total"`: the page sets it apart (heavy rule above and below, a tinted band, bold figures). Under a table write three or four bullets, each opening with its figure or date in bold, not a paragraph that summarizes everything.
 - **How the page is split.** One tab per question a reader comes with, named in their words. Do not split a page whose reader compares across the parts; do split one that scrolls past three screens of unrelated blocks.
 - **What the Method tab says.** Write it as you would want to receive it with no context: each figure's rule in words, every typed or assumed value in its table, and a row added in the same change as the value. If a reader could not rebuild the page from it, it is not finished.
 - **Which figures have a past.** Put the series on them, as far back as `reader.history_months` and the data allow.
@@ -115,16 +116,17 @@ Settings give defaults; these are the calls you still make for each page.
 - **Filters focus.** A click on a card or chip shows only that value; a second click clears it; Ctrl-click adds one. Do not build filters that start with everything ticked.
 - **Rulings start empty.** Never preselect Approve, Hold or Strike for the reader.
 - **Shortcuts you add.** `PB.keys.add(key, label, fn, { id: "totals" })`: give it an id that never changes, and a plain default key that no built-in shortcut holds (`references/components.md` lists them).
+- **A page that changes often** (a dashboard, a tracker, a log) should not be republished for every new figure: give it the `db` capability and write its rows to the page database.
 
 ## What a served page must not carry
 
-The source of a page is readable by everyone the page is shared with. A kit or template that keeps its history as comments ("Name 2026-11-04: the ruling...") puts that history, and the owner's name, into the source of every page built from it, where no reader sees it on the page and anyone can read it in the source. Keep names and dated rulings in the skill text, not in anything a page is built from.
+The source of a page is readable by everyone the page is shared with, so a kit or template that keeps its history as comments ("Name 2026-11-04: the ruling...") puts the owner's name and rulings into every page built from it. Keep names and dated rulings in the skill text, not in anything a page is built from.
 
-`scripts/served_scrub.py` removes every comment (HTML, CSS and JS) that names the owner, and touches nothing else: not text, strings, attributes or code. The words that name the owner are the person's own list, one regular expression per line, in `scrub_terms.txt` beside the script or in `~/.stagecraft/`, because no file of the skill may name anyone; with no list it changes nothing. `python scripts/served_scrub.py page.html` is a dry run that says what would go and how many mentions outside comments it leaves; `--apply` rewrites the page and saves the original (`--backup-dir`). An exempt marker keeps its marker and loses a reason that names the owner. A page the script cannot read (an unterminated string or comment) is left as it was. `python tests/test_served_scrub.py` tests it on made-up names.
+`scripts/served_scrub.py` removes every comment (HTML, CSS and JS) that names the owner and touches nothing else: not text, strings, attributes or code. The words that name the owner are the person's own list, one regular expression per line, in `scrub_terms.txt` beside the script, in `~/.stagecraft/` or in the `STAGECRAFT_SCRUB_TERMS` environment variable, because no file of the skill may name anyone; with no list it changes nothing, and `scripts/host_publish_check.py` refuses the page. `python scripts/served_scrub.py page.html` is a dry run that says what would go and how many mentions outside comments it leaves; `--apply` rewrites the page and saves the original (`--backup-dir`). A page the script cannot read (an unterminated string or comment) is left as it was. `python tests/test_served_scrub.py` tests it on made-up names. The details are in `references/include-spec.md`.
 
 ## The publish check
 
-`hooks/stagecraft_gate.py` is optional and acts as `check.mode` says: it reminds, refuses, or stays out of the way. It looks for the four core marks, for the layout mistakes of `references/layout.md` that can be seen without opening the page (a page that carries the older parley header beside Stagecraft's own is counted among them: a reminder naming the fix, a refusal when `check.mode` is refuse), for a declared tab that has no content, and (as `method.tab` says: reminder, refusal or nothing) for a page that shows data and has no filled Method tab. Installing it is a change to the person's settings file, so it is theirs to run: hand them the one command, do not install it yourself.
+`hooks/stagecraft_gate.py` is optional and does nothing until the person registers it in their settings file; only then does `check.mode` apply, and it reminds, refuses, or stays out of the way. It looks for the four core marks, for the layout mistakes of `references/layout.md` that can be seen without opening the page (a page with both the older parley header and Stagecraft's own is one of them), for a declared tab that has no content, and (as `method.tab` says: reminder, refusal or nothing) for a page that shows data and has no filled Method tab. Registering a hook is a change to the person's settings file, so it is theirs to run: hand them the one command, do not install it yourself.
 
 ## Files
 
@@ -132,26 +134,13 @@ The source of a page is readable by everyone the page is shared with. A kit or t
 |---|---|---|
 | `options/catalog.json` | Every setting, its default and its `recommend` text | First launch; when a correction might be a setting |
 | `scripts/options.py` | Reads and saves settings | Before every build |
+| `scripts/host_publish_check.py` | The check a publishing host runs on one page before storing it (exit 0 store, 1 refuse) | By the host, or by hand on a page file |
 | `references/layout.md` | How a page fits its window; text blocks; tables; the pre-publish check | Before laying out any page |
 | `references/components.md` | Every part, its attribute, the shortcuts; named tabs; the Method tab | While marking up a page |
 | `references/publishing.md` | Which account, moving a page, redirect notices, publishing as another account | Before publishing, and whenever a page cannot be seen |
 | `assets/stagecraft-snippet.html` | The include file | Building |
 | `assets/method-skeleton.html` | The seven fixed Method sections, to copy and fill | Building any page that shows data |
 | `assets/demo-page.html` | Every feature on made-up data, with a self-test and a filled Method tab | To see a part working |
-| `tests/contrast_check.py` | Computes the palette's contrast from the include file and fails under the floor | After changing a colour token |
-| `tests/check_syntax.py` | Runs `node --check` on every inline script of the include file and the demo | After changing the include file (needs node) |
-| `tests/smoke_test.py` | Runs the options script, the injector and the publish check on a machine with none of your folders | After any change to the scripts |
 | `scripts/served_scrub.py` | Takes comments that name the owner out of a page's source | Before publishing a page built from a kit or template that keeps history in comments |
-| `tests/test_served_scrub.py` | Tests the scrub on made-up names, then on any page you name | After changing the scrub |
 
-## Limits of this release
-
-- The include file was tested in headless Chrome against a stand-in for the capabilities. Rulings, options that follow a reader across browsers, and Send to Claude have had one person's first look in the real viewer and no more.
-- The layout rules, the long-text rule for tables, the floating "data through" block and the clear band are in the include file and tested in headless Chrome at three widths. Firefox and Safari have not been tried, and the cut of a long column depends on how the browser sizes a table cell.
-- The include file widens a narrow text block and reports what it could not fix (`PB.layout.report()`), but it cannot see a band of wasted space beside squeezed content, and the publish check reads only a page's own style blocks and inline styles. The pre-publish check in `references/layout.md` is still worth doing by eye.
-- The link rule (principle 3a) rests on the browser's documented behaviour (a link that keeps its opener is not handed to an installed app); it has not yet been watched working in a browser that has the app installed.
-- A countdown "only when the click moves the item" cannot be detected: mark such a rulings table `data-pb-ruling-moves`, or it saves at once.
-- Column reorder and hide need a simple table (one header row, no merged cells) and have no touch gesture.
-- The page cannot open the print dialog itself; the print style sheet applies when the reader prints from the browser (every tab is printed, each under its label).
-- The tabs, the list of shortcuts, Bind Shortcuts and the Method tab were tested in headless Chrome with real mouse, key and touch events; they have not been looked at in the real viewer, in Firefox or Safari, with a screen reader or on a real touch screen. A page with one tab does not mark its first tab as selected until a tab is chosen (as in 0.3.1; a page with named tabs does).
-- The one-header rule and the list-and-slider rule (0.3.4) were tested in headless Chrome only, against version 2.12 of the parley skill's header snippet. A hand-made page that still holds the older header is cleaned at run time, but the older script has already run by then: it keeps its own copies and its own storage keys (parley-detail, parley-railpos), which Stagecraft does not clear. The held slider has not been watched on a real small monitor.
+The five checks in `tests/` (palette contrast, script syntax, smoke test, scrub test, host publish check test) and the specification of the include file's floating parts, its reader-side behaviour and the test status of this release are in `references/include-spec.md`. Read it only when you change the include file or the scripts.
