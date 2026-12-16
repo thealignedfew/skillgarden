@@ -8,7 +8,7 @@ An agent installs this skill for one account home like this. It never changes a 
 
 1. Copy this whole folder to `<account home>/skills/chime/` (for a default setup, `~/.claude/skills/chime/`).
 2. Show the person the three hook entries below, with `<python>` and `<skill folder>` filled in with real paths. After their yes, add them to `<account home>/settings.json`, keeping every other setting as it is. Write the file atomically and check that it is still valid JSON.
-3. Find and remove any other hook entry that runs a sound or alert script (project `.claude/settings.local.json` files too). Keeping one would play every turn twice.
+3. Find and remove any other hook entry that runs a sound or alert script (project `.claude/settings.local.json` files too). Keeping one would play every turn twice. Never remove an entry that runs `chime.py` itself, whatever its mode (`decision`, `prompt`, `autocompact`, `ask`, `notify`), or a hook the person or their house rules name as theirs (for example a PreCompact script of their own); and add no chime entry for an event another script of theirs already covers.
 4. Verify (see "Verifying").
 
 ```json
@@ -22,6 +22,8 @@ An agent installs this skill for one account home like this. It never changes a 
 ```
 
 If the account already has hooks of these kinds, add these entries to the existing lists rather than replacing them.
+
+Two more hooks are optional and are not part of the three above: `PreToolUse` with matcher `^AskUserQuestion$` running `chime.py ask`, and `Notification` running `chime.py notify` (both async, timeout 10). They text the person's phone when a session is stuck on a question, and only when text alerts are on (see `references/red-alert.md`). Add them only on the person's yes. If they are already in settings.json, a repair leaves them in place.
 
 ## Verifying
 
@@ -55,6 +57,7 @@ chime.py usage status [--json]                        every account's last usage
 chime.py usage mute <ACCOUNT> [--cycle | --until "YYYY-MM-DD HH:MM"] [--by SEAT] [--why "text"]
 chime.py usage unmute <ACCOUNT> [--by SEAT]
 chime.py redalert check|fire|card|uncarded|verdict|list|example ...   the red alert log and each alert's card (references/red-alert.md)
+chime.py redalert text-check|text-test|text-send ...                  the phone text (also `chime.py text check|test|send ...`; references/red-alert.md)
 chime.py play urgent|major|important|compact|redalert "<SEAT>" "<what>"
 ```
 

@@ -294,7 +294,7 @@ DEFAULT_TEXTS = {
     # 350 characters, no placeholders. It carries what a seat needs every turn and says where the rest is.
     "prompt_rules_short": (
         "CHIME (full rules: the chime skill). Last line of every reply, exactly: Sound: <sound name> · <SEAT>. The name only, n"
-        "ever an explanation: jobs-done after the person's prompt, the loop's sound on a tick, sonar after a peer's message. Only a re"
+        "ever an explanation: done after the person's prompt, the loop's sound on a tick, peer after a peer's message. Only a re"
         "ply's FIRST line sets an alert off: MAJOR PROBLEM FOUND, URGENT or IMPORTANT DECISION NEEDED, RED ALERT."),
     # shown once when a clock-out, mute or silenced-sound notice that an earlier prompt carried no longer holds
     "rules_status_clear": (
@@ -2203,7 +2203,8 @@ RA_USAGE = ("usage: chime.py redalert check --kind <slug> [--words \"..\"] | fir
             "--id <id> --merited|--not-merited [--by \"..\"] [--note \"..\"] | list [--pending] [--seat <SEAT>] | example "
             "--kind <slug> --title \"..\" --why \"..\" --verdict merited|not_merited [--seat <SEAT>] [--evidence \"..\"] "
             "[--by \"..\"] [--when <ISO>] | text-check | text-test --approved-by \"<name>\" | text-send --seat <SEAT> [--kind question|blocked|urgent|important] "
-            "[--line \"..\"] [--link <https url>]")
+            "[--line \"..\"] [--link <https url>] [--request-key <token>] [--require-request-key] | "
+            "text-withdraw --seat <SEAT> --request-key <token>")
 
 
 def ra_main(argv):
@@ -2225,7 +2226,10 @@ def ra_main(argv):
         if sub == "text-test":
             return ra_cmd_text_test(ra_args(rest, ("--approved-by",)))
         if sub == "text-send":
-            return ra_cmd_text_send(ra_args(rest, ("--seat", "--kind", "--line", "--link")))
+            return ra_cmd_text_send(ra_args(rest, ("--seat", "--kind", "--line", "--link", "--request-key"),
+                                            ("--require-request-key",)))
+        if sub == "text-withdraw":
+            return ra_cmd_text_withdraw(ra_args(rest, ("--seat", "--request-key")))
         if sub == "card":
             return ra_cmd_card(ra_args(rest, ("--id", "--card", "--parley", "--fragment", "--where", "--codename"), ("--write",)))
         if sub == "uncarded":
@@ -2340,7 +2344,11 @@ def text_cap(cfg):
         n = int(cfg.get("daily_cap", TEXT_CAP))
     except Exception:
         n = TEXT_CAP
-    return max(1, min(n, 50))
+    return max(0, min(n, 500))                     # 0 = no cap
+
+
+def text_cap_word(n):
+    return str(n) if n > 0 else "none"
 
 
 def text_ready(cfg):
@@ -2375,8 +2383,8 @@ def text_ssl_context(base):
         ctx.verify_mode = ssl.CERT_REQUIRED
         n = 0
         for cert, enc, trust in ssl.enum_certificates("ROOT"):
-            if enc != "x509_asn":
-                continue
+            if enc != "x509_asn" or not (trust is True or "1.3.6.1.5.5.7.3.1" in (trust or ())):
+                continue                                 # only roots trusted for server authentication
             try:
                 ctx.load_verify_locations(cadata=ssl.DER_cert_to_PEM_cert(cert))
                 n += 1
@@ -2421,22 +2429,71 @@ def text_link(rec, cfg):
 # ---------------------------------------------------------------------------------------------------------------
 # Texts for questions (v24). A reply whose FIRST line opens a decision phrase or MAJOR PROBLEM FOUND (the lines that already
 # ring a sound) may also reach the owner's phone, and any script may ask for one with `chime.py text send`. Off until
-# text_alerts has "on_questions": true. By default the text carries the phrase, the seat and a link and nothing from the reply.
-# Its own daily count (a held-back text is logged), a repeat check per seat and line, and the same topic, log and 5 second limit.
+# text_alerts has "enabled" and "on_questions" true. By default the text carries the phrase, the seat and a claude.ai page
+# link and nothing from the reply. Its own daily count (a held-back text is logged), a repeat check per seat and line, and the
+# same topic, log and 5 second limit. The count and the repeat check are reserved under a short lock BEFORE the send and
+# given back if it fails, so sessions that end together cannot overshoot the cap.
 # ---------------------------------------------------------------------------------------------------------------
 TEXT_Q_STATE = os.path.join(CHIME_HOME, "text_questions.json")
 TEXT_Q_COUNT = os.path.join(CHIME_HOME, "text_count_q.json")
-TEXT_Q_CAP = 10
+TEXT_Q_LOCK = os.path.join(CHIME_HOME, "text_questions.lock")
+TEXT_Q_CAP = 0                                    # texts a day for questions; 0 = no cap
 TEXT_Q_HOURS = 3
 TEXT_Q_LABEL = {"major": ("MAJOR PROBLEM FOUND", "high"), "uandi": ("URGENT AND IMPORTANT", "high"),
                 "urgent": ("URGENT DECISION NEEDED", "high"), "important": ("IMPORTANT DECISION NEEDED", "default")}
-TEXT_Q_KINDS = {"question": "important", "important": "important", "urgent": "urgent", "blocked": "major", "major": "major"}
+TEXT_Q_KINDS = {"question": "important", "important": "important", "urgent": "urgent", "blocked": "major", "major": "major",
+                "uandi": "uandi", "urgent-important": "uandi"}
+TEXT_Q_URL_RX = re.compile(r"https://claude\.ai/(?:code/)?artifact/[A-Za-z0-9_-]{6,64}")
+TEXT_Q_SEAT_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$")
+# v24j: an optional LOCAL request key names one question (or one human block). It is used only to make the repeat key and is never
+# sent, logged or stored: the state files hold a 12-character hash of seat and key, nothing else.
+TEXT_Q_KEY_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{5,127}$")
+
+
+def text_q_key_ok(k):
+    """The request key when it is a plain 6 to 128 character token (letters, digits, . _ : -), else ''. A key outside this shape
+    is refused, never cleaned up, and never falls back to the older repeat check."""
+    return k if isinstance(k, str) and TEXT_Q_KEY_RX.fullmatch(k) else ""
+
+
+def text_q_clean(s, n):
+    """Plain one-line text for a push: no control characters, no lone surrogates, at most n characters."""
+    try:
+        s = str(s or "").encode("utf-8", "replace").decode("utf-8", "replace")
+        return re.sub(r"[\x00-\x1f\x7f]+", " ", s).strip()[:n]
+    except Exception:
+        return ""
+
+
+TEXT_Q_PHRASE_RX = re.compile(r"^\W*(?:urgent\s+and\s+important|urgent\s+decision\s+needed|important\s+decision\s+needed|"
+                              r"decision\s+needed|major\s+problem\s+found)\b[\s:\-\u2013\u2014.,;!*_]*", re.I)
+
+
+def text_q_synopsis(line):
+    """The short synopsis a question text may carry (question_text_line true): the reply's first line without its opening
+    phrase and without any web address (the page link travels on its own), at most 100 characters, one line."""
+    try:
+        s = TEXT_Q_PHRASE_RX.sub("", text_q_clean(line, 400))
+        s = re.sub(r"https?://\S+", "", s)
+        s = re.sub(r"\s+", " ", s).strip(" *_`>#-:")
+        return s[:100].rstrip()
+    except Exception:
+        return ""
 
 
 def text_q_url(text):
-    """The last claude.ai address in a reply (the page its Questions line ends with), or ''."""
-    found = re.findall(r"https://claude\.ai/[A-Za-z0-9/_.~%+=&?-]{1,280}", text or "")
-    return found[-1] if found else ""
+    """The claude.ai page address a reply points at: the last one on a line that opens "Questions for", else the last one in the
+    reply. Only artifact page shapes, never a query or a fragment, never a trailing full stop."""
+    try:
+        for ln in reversed((text or "").splitlines()):
+            if re.match(r"^\W*Questions?\s+for\b", ln, re.I):
+                found = TEXT_Q_URL_RX.findall(ln)
+                if found:
+                    return found[-1]
+        found = TEXT_Q_URL_RX.findall(text or "")
+        return found[-1] if found else ""
+    except Exception:
+        return ""
 
 
 def text_q_read(path):
@@ -2449,13 +2506,48 @@ def text_q_read(path):
 
 
 def text_q_write(path, d):
+    """True when the file was written. Never raises; leaves no temporary file behind."""
+    tmp = path + ".%d.tmp" % os.getpid()
     try:
         os.makedirs(CHIME_HOME, exist_ok=True)
-        tmp = path + ".%d.tmp" % os.getpid()
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(d, fh)
         os.replace(tmp, path)
+        return True
     except Exception:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
+        return False
+
+
+def text_q_lock_take():
+    """A short exclusive lock on the question state (held for milliseconds, never across the send). A lock left by a dead
+    process is cleared after 10 seconds. False when it could not be taken within about 2 seconds."""
+    try:
+        os.makedirs(CHIME_HOME, exist_ok=True)
+        for _ in range(20):
+            try:
+                os.close(os.open(TEXT_Q_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return True
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(TEXT_Q_LOCK) > 10:
+                        os.remove(TEXT_Q_LOCK)
+                        continue
+                except OSError:
+                    pass
+                time.sleep(0.1)
+    except Exception:
+        pass
+    return False
+
+
+def text_q_lock_free():
+    try:
+        os.remove(TEXT_Q_LOCK)
+    except OSError:
         pass
 
 
@@ -2467,71 +2559,475 @@ def text_q_today():
         return 0
 
 
-def text_question(kind, seat, first_line="", link=""):
+def text_q_reserve(key, hours, cap):
+    """Under the lock: refuse for a repeat or the cap, else count this text and remember its key now. Returns (why_not, word)
+    where word is 'not sent' or 'held back'; ('', '') means reserved."""
+    if not text_q_lock_take():
+        return "the question state is busy", "not sent"
+    try:
+        now = time.time()
+        seen = {k: v for k, v in text_q_read(TEXT_Q_STATE).items() if isinstance(v, (int, float)) and 0 <= now - v < 72 * 3600}
+        if hours > 0 and key in seen and now - seen[key] < hours * 3600:
+            return "the same line from this seat was texted inside %g hours" % hours, "not sent"
+        if cap and text_q_today() >= cap:
+            return "question cap of %d reached" % cap, "held back"
+        seen[key] = now
+        if not (text_q_write(TEXT_Q_COUNT, {"date": time.strftime("%Y-%m-%d"), "count": text_q_today() + 1})
+                and text_q_write(TEXT_Q_STATE, seen)):
+            return "the question state cannot be written", "not sent"
+        return "", ""
+    finally:
+        text_q_lock_free()
+
+
+def text_q_release(key):
+    """Give back a reserved slot after a failed send (best effort)."""
+    if not text_q_lock_take():
+        return
+    try:
+        n = text_q_today()
+        text_q_write(TEXT_Q_COUNT, {"date": time.strftime("%Y-%m-%d"), "count": max(0, n - 1)})
+        seen = text_q_read(TEXT_Q_STATE)
+        seen.pop(key, None)
+        text_q_write(TEXT_Q_STATE, seen)
+    finally:
+        text_q_lock_free()
+
+
+def text_q_recent(key, hours):
+    """True when this repeat key was texted inside the repeat window (read only, under the lock)."""
+    if hours <= 0 or not text_q_lock_take():
+        return False
+    try:
+        v = text_q_read(TEXT_Q_STATE).get(key)
+        return isinstance(v, (int, float)) and 0 <= time.time() - v < hours * 3600
+    finally:
+        text_q_lock_free()
+
+
+def text_q_unhold(key):
+    """Drop one entry from the overnight held list (a keyed question that has now been sent at once). Best effort."""
+    if not os.path.exists(TEXT_Q_HELD) or not text_q_lock_take():
+        return
+    try:
+        held = text_q_read(TEXT_Q_HELD)
+        if key in held:
+            held.pop(key, None)
+            text_q_write(TEXT_Q_HELD, held)
+    finally:
+        text_q_lock_free()
+
+
+TEXT_Q_HELD = os.path.join(CHIME_HOME, "text_held.json")
+TEXT_Q_QH_RX = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*(?:-|to|\u2013)\s*(\d{1,2}):(\d{2})\s*$", re.I)
+
+
+def text_q_quiet_window(cfg):
+    """(start, end, label) in minutes since midnight from question_quiet_hours ("23:00-07:00"), or None when it is unset,
+    unreadable or has equal ends. None means texts are never held."""
+    try:
+        m = TEXT_Q_QH_RX.match(str(cfg.get("question_quiet_hours") or ""))
+        if not m:
+            return None
+        h1, m1, h2, m2 = (int(g) for g in m.groups())
+        if h1 > 23 or h2 > 23 or m1 > 59 or m2 > 59:
+            return None
+        s, e = h1 * 60 + m1, h2 * 60 + m2
+        return None if s == e else (s, e, "%02d:%02d" % (h2, m2))
+    except Exception:
+        return None
+
+
+def text_q_now_min():
+    """Minutes since local midnight. CHIME_NOW=HH:MM overrides it for tests only."""
+    try:
+        m = re.match(r"^(\d{1,2}):(\d{2})$", os.environ.get("CHIME_NOW", ""))
+        if m:
+            return int(m.group(1)) * 60 + int(m.group(2))
+    except Exception:
+        pass
+    t = time.localtime()
+    return t.tm_hour * 60 + t.tm_min
+
+
+def text_q_in_quiet(cfg):
+    """The end label (for example '07:00') while the local time is inside the quiet window, else ''."""
+    w = text_q_quiet_window(cfg)
+    if not w:
+        return ""
+    s, e, label = w
+    n = text_q_now_min()
+    inside = (s <= n < e) if s < e else (n >= s or n < e)
+    return label if inside else ""
+
+
+def text_q_hold(key, seat, link, tag, until):
+    """Keep one ordinary question text for the morning digest. One entry per repeat key. Returns the line to print."""
+    if not text_q_lock_take():
+        text_log(tag + " | not sent: the question state is busy")
+        return "TEXT not sent: the question state is busy"
+    try:
+        held = text_q_read(TEXT_Q_HELD)
+        if key not in held:
+            held[key] = {"seat": seat, "link": link, "ts": time.time()}
+        held = dict(sorted(held.items(), key=lambda kv: kv[1].get("ts", 0))[-50:])
+        if not text_q_write(TEXT_Q_HELD, held):
+            text_log(tag + " | not sent: the held list cannot be written")
+            return "TEXT not sent: the held list cannot be written"
+    finally:
+        text_q_lock_free()
+    text_log("%s | held until %s (%d waiting)" % (tag, until, len(held)))
+    return "TEXT held until " + until
+
+
+TEXT_Q_FLIGHT = os.path.join(CHIME_HOME, "text_flight.json")
+TEXT_Q_FLIGHT_SECS = 180                          # a digest send that has not reported back in 3 minutes is treated as finished
+
+
+def text_q_flight_read():
+    """The digests being sent right now: {id: {"ts", "keys" (repeat-key hashes), "withdrawn" (hashes)}}. Entries older than
+    TEXT_Q_FLIGHT_SECS or malformed are dropped. Call under the lock."""
+    now = time.time()
+    out = {}
+    for fid, e in text_q_read(TEXT_Q_FLIGHT).items():
+        try:
+            if isinstance(e, dict) and 0 <= now - float(e.get("ts", 0)) < TEXT_Q_FLIGHT_SECS and isinstance(e.get("keys"), list):
+                out[str(fid)] = {"ts": float(e["ts"]), "keys": [str(k) for k in e["keys"]],
+                                 "withdrawn": [str(k) for k in (e.get("withdrawn") or [])]}
+        except Exception:
+            continue
+    return out
+
+
+def text_q_flight_add(held):
+    """Under the lock, before a digest leaves: note which repeat keys are in it. Returns the flight id, or '' when it cannot be written."""
+    fid = "%d-%d" % (os.getpid(), time.time_ns())
+    d = text_q_flight_read()
+    d[fid] = {"ts": time.time(), "keys": sorted(str(k) for k in held), "withdrawn": []}
+    return fid if text_q_write(TEXT_Q_FLIGHT, d) else ""
+
+
+def text_q_flight_drop(fid):
+    """Under the lock, after a digest send reported back: forget the flight and return the set of keys withdrawn while it was out."""
+    d = text_q_flight_read()
+    e = d.pop(fid, None)
+    text_q_write(TEXT_Q_FLIGHT, d)
+    return set(e["withdrawn"]) if e else set()
+
+
+def text_q_withdraw(seat, rk):
+    """Take one keyed question out of the overnight digest. Returns (code, line): 0 withdrawn, 1 nothing held for it, 4 a digest that may
+    hold it is already out (it is also never put back if that digest fails), 5 could not commit. Never names the key."""
+    key = hashlib.sha1(("rk|%s|%s" % (seat.lower(), rk)).encode("utf-8", "replace")).hexdigest()[:12]
+    if not text_q_lock_take():
+        return 5, "TEXT withdraw: not committed: the question state is busy"
+    try:
+        flights = text_q_flight_read()
+        out = [fid for fid, e in flights.items() if key in e["keys"]]
+        held = text_q_read(TEXT_Q_HELD)
+        removed = key in held
+        marked = False
+        for fid in out:
+            if key not in flights[fid]["withdrawn"]:
+                flights[fid]["withdrawn"].append(key)
+                marked = True
+        if marked and not text_q_write(TEXT_Q_FLIGHT, flights):
+            return 5, "TEXT withdraw: not committed: the digest record cannot be written"
+        if removed:
+            held.pop(key, None)
+            if not text_q_write(TEXT_Q_HELD, held):
+                return 5, "TEXT withdraw: not committed: the held list cannot be written"
+        if out:
+            return 4, "TEXT withdraw: in flight: a digest that may already hold this question is being sent; it cannot be recalled and will not be put back if it fails"
+        if removed:
+            return 0, "TEXT withdrawn"
+        return 1, "TEXT withdraw: nothing held for that request"
+    finally:
+        text_q_lock_free()
+
+
+def text_q_flush(cfg):
+    """Outside the quiet window, send ONE digest text for every ordinary question text held overnight, then clear the list.
+    Called at the start of every question text and by the Stop hook, so the first reply after the window ends sends it.
+    A failed send puts the entries back. Respects the question cap. Never raises; returns one line or ''."""
+    try:
+        if not (cfg.get("enabled") and cfg.get("on_questions")) or text_q_in_quiet(cfg) or not os.path.exists(TEXT_Q_HELD):
+            return ""
+        base, topic, problem = text_ready(cfg)
+        if problem:
+            return ""
+        try:
+            cap = max(0, min(int(cfg.get("question_daily_cap", TEXT_Q_CAP)), 500))
+        except Exception:
+            cap = TEXT_Q_CAP
+        if not text_q_lock_take():
+            return ""
+        try:
+            held = text_q_read(TEXT_Q_HELD)
+            if not held:
+                return ""
+            if cap and text_q_today() >= cap:
+                text_log("held digest | held back: question cap of %d reached" % cap)
+                return ""
+            if DRY and not re.match(r"^http://(127\.0\.0\.1|localhost|\[::1\])", base):
+                return "TEXT dry run: would send one digest for %d held" % len(held)
+            fid = text_q_flight_add(held)              # v24k: so a withdrawal that arrives while this digest is out can be told the truth
+            if not fid:
+                return ""
+            if not (text_q_write(TEXT_Q_HELD, {})
+                    and text_q_write(TEXT_Q_COUNT, {"date": time.strftime("%Y-%m-%d"), "count": text_q_today() + 1})):
+                text_q_flight_drop(fid)
+                return ""
+        finally:
+            text_q_lock_free()
+        rows = sorted(held.values(), key=lambda r: r.get("ts", 0))
+        seats = []
+        for r in rows:
+            s = text_q_clean(r.get("seat"), 60)
+            s = s if TEXT_Q_SEAT_RX.match(s) else "a session"
+            if s not in seats:
+                seats.append(s)
+        n = len(rows)
+        who = ", ".join(seats[:4]) + (" and %d more" % (len(seats) - 4) if len(seats) > 4 else "")
+        body = ("A session asked you a question while you slept: %s." % who if n == 1
+                else "%d questions came in while you slept, from %s." % (n, who))
+        link = next((text_q_clean(r.get("link"), 300) for r in rows if str(r.get("link") or "").startswith("https://")), "")
+        if not link:
+            cl = text_q_clean(cfg.get("link"), 300)
+            link = cl if (cl.startswith("https://") and " " not in cl) else ""
+        ok, why = text_post(base, topic, "QUESTIONS WAITING: %d" % n, body + ("\n" + link if link else ""), link, "default")
+        if text_q_lock_take():                         # forget the flight; after a failure give back the entries and the count
+            try:
+                gone = text_q_flight_drop(fid)
+                if not ok:
+                    back = text_q_read(TEXT_Q_HELD)
+                    back.update({k: v for k, v in held.items() if k not in gone})      # a withdrawn question is never put back
+                    text_q_write(TEXT_Q_HELD, back)
+                    text_q_write(TEXT_Q_COUNT, {"date": time.strftime("%Y-%m-%d"), "count": max(0, text_q_today() - 1)})
+            finally:
+                text_q_lock_free()
+        text_log("held digest | %s (%d held)" % (("sent (%s)" % why) if ok else "not sent: " + why, n))
+        return "TEXT digest sent" if ok else "TEXT digest not sent: " + why
+    except Exception as e:
+        return "TEXT digest not sent: %s" % e.__class__.__name__
+
+
+def text_question(kind, seat, first_line="", link="", request_key=None):
     """One push text for a question to the owner. Returns one line (TEXT sent, TEXT not sent: <why>, or '' when off), writes one
-    line to text_log.txt, and never raises. kind is a key of TEXT_Q_LABEL. Nothing here can stop a sound."""
+    line to text_log.txt, and never raises. kind is a key of TEXT_Q_LABEL. Nothing here can stop a sound.
+    request_key (v24j): None keeps the older repeat check (seat, kind, first line). Any other value must be a plain token
+    (text_q_key_ok) or nothing is sent; with a valid key the repeat check is seat plus key only, so two different questions that
+    show the same public text each get a text, and one question reported twice (as a question and as a block) stays one."""
     try:
         cfg = text_cfg()
         if not (cfg.get("enabled") and cfg.get("on_questions")):
             return ""
+        rk = ""
+        if request_key is not None:
+            rk = text_q_key_ok(request_key)
+            if not rk:                                 # never the legacy check by accident, and never the key in the log
+                text_log("question %s | not sent: request key missing or not a plain token" % kind)
+                return "TEXT not sent: request key missing or not a plain token"
+        text_q_flush(cfg)                              # a digest of what was held overnight goes first, once the window is over
         label, prio = TEXT_Q_LABEL.get(kind, ("QUESTION", "default"))
-        seat = ra_txt(seat, 40) or "a session"
-        shown = ra_txt(first_line, 60) if cfg.get("question_text_line") else ""
+        seat = text_q_clean(seat, 60)
+        seat = seat if TEXT_Q_SEAT_RX.match(seat) else "a session"            # never a tab title or a folder name
+        line = text_q_clean(first_line, 200)
+        shown = text_q_synopsis(line) if cfg.get("question_text_line") else ""
         tag = "question %s | %s" % (kind, seat)
-
-        def stop(why, word="not sent"):
-            text_log("%s | %s: %s" % (tag, word, why))
-            return "TEXT not sent: " + why
-
         base, topic, problem = text_ready(cfg)
         if problem:
-            return stop(problem)
+            text_log(tag + " | not sent: " + problem)
+            return "TEXT not sent: " + problem
         if cfg.get("question_only_when_out") and not clocked_out():
-            return stop("the owner is clocked in")
+            text_log(tag + " | not sent: the owner is clocked in")
+            return "TEXT not sent: the owner is clocked in"
         try:
-            hours = max(0, min(int(cfg.get("question_repeat_hours", TEXT_Q_HOURS)), 72))
+            hours = max(0.0, min(float(cfg.get("question_repeat_hours", TEXT_Q_HOURS)), 72.0))
         except Exception:
-            hours = TEXT_Q_HOURS
-        key = hashlib.sha1(("%s|%s|%s" % (seat.lower(), kind, ra_txt(first_line, 200).lower())).encode("utf-8", "replace")).hexdigest()[:12]
-        now = time.time()
-        seen = {k: v for k, v in text_q_read(TEXT_Q_STATE).items() if isinstance(v, (int, float)) and now - v < 72 * 3600}
-        if hours and key in seen and now - seen[key] < hours * 3600:
-            return stop("the same line from this seat was texted inside %d hours" % hours)
+            hours = float(TEXT_Q_HOURS)
         try:
-            cap = max(1, min(int(cfg.get("question_daily_cap", TEXT_Q_CAP)), 50))
+            cap = max(0, min(int(cfg.get("question_daily_cap", TEXT_Q_CAP)), 500))
         except Exception:
             cap = TEXT_Q_CAP
-        if text_q_today() >= cap:
-            return stop("question cap of %d reached" % cap, "held back")
-        link = link if (link.startswith("https://") and " " not in link) else ra_txt(cfg.get("link"), 300)
-        link = link if (link.startswith("https://") and " " not in link) else ""
+        link = text_q_clean(link, 300)
+        link = link if (TEXT_Q_URL_RX.fullmatch(link) or (link.startswith("https://") and " " not in link and "?" not in link
+                                                          and "#" not in link)) else ""
+        if not link:
+            cl = text_q_clean(cfg.get("link"), 300)
+            link = cl if (cl.startswith("https://") and " " not in cl) else ""
+        norm = re.sub(r"\d+", "#", re.sub(r"\s+", " ", line.lower()))        # a tick count or a clock time is not a new question
+        key = hashlib.sha1(("%s|%s|%s" % (seat.lower(), kind, norm or link)).encode("utf-8", "replace")).hexdigest()[:12]
+        if rk:                                         # v24j: this question's own key, whatever its kind, line or link
+            key = hashlib.sha1(("rk|%s|%s" % (seat.lower(), rk)).encode("utf-8", "replace")).hexdigest()[:12]
         body = (shown or "This session is waiting on you.") + ("\n" + link if link else "")
+        until = text_q_in_quiet(cfg) if kind == "important" else ""        # urgent, urgent and important, blocked: always at once
+        if until and rk and text_q_recent(key, hours):     # already texted: a keyed repeat is neither sent nor held
+            text_log("%s | not sent: the same request was texted inside %g hours" % (tag, hours))
+            return "TEXT not sent: the same request was texted inside %g hours" % hours
+        if until:
+            if DRY:
+                return "TEXT dry run: would hold until " + until
+            return text_q_hold(key, seat, link, tag, until)
         if DRY and not re.match(r"^http://(127\.0\.0\.1|localhost|\[::1\])", base):
             return "TEXT dry run: would send %d characters" % len(body)       # a dry run never leaves the machine
+        why_not, word = text_q_reserve(key, hours, cap)
+        if why_not:
+            if rk and why_not.startswith("the same line"):
+                why_not = "the same request was texted inside %g hours" % hours
+            text_log("%s | %s: %s" % (tag, word, why_not))
+            return "TEXT not sent: " + why_not
         ok, why = text_post(base, topic, "%s: %s" % (label, seat), body, link, prio)
-        if ok:
-            text_q_write(TEXT_Q_COUNT, {"date": time.strftime("%Y-%m-%d"), "count": text_q_today() + 1})
-            seen[key] = now
-            text_q_write(TEXT_Q_STATE, seen)
+        if not ok:
+            text_q_release(key)
+        elif rk:
+            text_q_unhold(key)                         # held overnight, then sent at once: out of the digest, but only once it was sent
         text_log("%s | %s" % (tag, ("sent (%s)" % why) if ok else "not sent: " + why))
         return "TEXT sent" if ok else "TEXT not sent: " + why
     except Exception as e:
         return "TEXT not sent: %s" % e.__class__.__name__
 
 
+TEXT_Q_COUNTS = os.path.join(CHIME_HOME, "text_qcounts.json")
+TEXT_Q_COUNT_RX = re.compile(r"^\W*Questions?\s+for\b[^\n:]{0,40}:\s*(\d{1,3})\b", re.I | re.M)
+
+
+def text_q_line_count(text):
+    """The number on the reply's last closing "Questions for <name>: N" line, or None."""
+    try:
+        found = TEXT_Q_COUNT_RX.findall(text or "")
+        return int(found[-1]) if found else None
+    except Exception:
+        return None
+
+
+def text_question_new(seat, text, link, send=True):
+    """A reply that is not a tick and opens with no phrase may still ask something NEW: its closing "Questions for ..."
+    line shows a higher count than that seat's previous reply. Then, and only then, one IMPORTANT DECISION NEEDED text (same gate,
+    repeat check and log as every question text). A standing count never texts; a seat's first reply only sets the baseline;
+    send=False updates the baseline only (the hook already texted a phrase). Returns one line or '' and never raises."""
+    try:
+        cfg = text_cfg()
+        if not (cfg.get("enabled") and cfg.get("on_questions")):
+            return ""
+        n = text_q_line_count(text)
+        seat = text_q_clean(seat, 60)
+        if n is None or not TEXT_Q_SEAT_RX.match(seat):
+            return ""
+        if not text_q_lock_take():
+            return ""
+        try:
+            d = text_q_read(TEXT_Q_COUNTS)
+            prev = d.get(seat.lower())
+            d[seat.lower()] = n
+            if len(d) > 300:
+                d = dict(list(d.items())[-200:])
+            wrote = text_q_write(TEXT_Q_COUNTS, d)
+        finally:
+            text_q_lock_free()
+        if not (send and wrote and isinstance(prev, int) and n > prev):
+            return ""
+        return text_question("important", seat, "new question waiting", link)
+    except Exception:
+        return ""
+
+
+def text_ask_seat(transcript_path):
+    """(seat, link): the seat named on the newest closing Sound line in the transcript's tail and the newest claude.ai page address
+    on a reply's "Questions for" line or anywhere in it; '' for either when none or unreadable."""
+    try:
+        with open(transcript_path, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 400000))
+            lines = f.read().decode("utf-8", errors="replace").splitlines()
+    except Exception:
+        return "", ""
+    seat, link, seen = "", "", 0
+    for line in reversed(lines):
+        try:
+            e = json.loads(line)
+        except Exception:
+            continue
+        if e.get("type") != "assistant":
+            continue
+        for c in (e.get("message") or {}).get("content") or []:
+            if isinstance(c, dict) and c.get("type") == "text":
+                t = c.get("text", "")
+                seat = seat or sound_line_seat(t)
+                link = link or text_q_url(t)
+                seen += 1
+        if (seat and link) or seen > 60:
+            break
+    return seat, link
+
+
+def text_ask(mode, data, tp):
+    """A session blocked on the owner mid-turn (the Stop hook never fires for it). mode ask: an AskUserQuestion is being raised (the text
+    says only that the session has a question; none of its words are sent); mode notify: a permission or dialog prompt, only when
+    question_permission_prompts is true. Same gate, repeat check and log as every question text. Returns one line or ''."""
+    try:
+        cfg = text_cfg()
+        if not (cfg.get("enabled") and cfg.get("on_questions")):
+            return ""
+        seat, link = text_ask_seat(tp) if tp else ("", "")
+        if seat and delegated_to(seat):                  # a delegated seat's manager routes its questions
+            return ""
+        if mode == "ask":                                # never a word of the question: it is written for the screen, not for a push service
+            return text_question("important", seat, "has a question for you", link)
+        nt = str(data.get("notification_type") or "").lower()
+        msg = str(data.get("message") or "").lower()
+        if cfg.get("question_permission_prompts") is not True:      # permission texts are opt-in
+            return ""
+        if nt in ("permission_prompt", "elicitation_dialog") or (not nt and "permission" in msg):
+            return text_question("important", seat, "waiting for permission" if "permission" in (nt + msg) else "waiting on a dialog", link)
+        return ""
+    except Exception:
+        return ""
+
+
 def ra_cmd_text_send(o):
-    """`chime.py text send --seat S --kind question|blocked|urgent|important [--line ".."] [--link https://..]`: for scripts that
-    are not a Claude Code reply (another tool's alert). Same gate, count, repeat check and log. Exit 0 when texts are off."""
+    """`chime.py redalert text-send --seat S [--kind question|blocked|urgent|important] [--line ".."] [--link https://..]
+    [--request-key <token>] [--require-request-key]`: for scripts that are not a Claude Code reply. Same gate, count, repeat check
+    and log. `--line` is the repeat key and is sent only when the owner set question_text_line. With `--request-key` the repeat
+    check is this seat plus the key (local only, never sent, logged or stored in the clear); a key that is not a plain token, or
+    `--require-request-key` with no key, sends nothing and exits 2. Exit 0 when texts are off, 2 for a bad argument."""
     seat = ra_txt(o.get("--seat"), 80)
     if not seat:
         print("ERROR: --seat <SEAT> is required")
         return 2
     kind = TEXT_Q_KINDS.get(str(o.get("--kind") or "question").strip().lower())
     if not kind:
-        print("ERROR: --kind is question, blocked, urgent or important")
+        print("ERROR: --kind is question, important, urgent, uandi, blocked or major")
         return 2
-    print(text_question(kind, seat, o.get("--line") or "", ra_txt(o.get("--link"), 300)) or "TEXT off")
+    rk = o.get("--request-key")                         # v24j: absent is the older behaviour; present must be a plain token
+    if rk is not None and not text_q_key_ok(rk):
+        print("ERROR: --request-key must be 6 to 128 characters: letters, digits, . _ : - (nothing sent)")
+        return 2
+    if rk is None and o.get("--require-request-key"):
+        print("ERROR: --require-request-key was given but --request-key is missing or empty (nothing sent)")
+        return 2
+    print(text_question(kind, seat, o.get("--line") or "", ra_txt(o.get("--link"), 300), rk) or "TEXT off")
     return 0
+
+
+def ra_cmd_text_withdraw(o):
+    """`chime.py redalert text-withdraw --seat <SEAT> --request-key <token>` (also `chime.py text withdraw ...`): the caller that raised a
+    keyed question says it is closed (answered, approved, cancelled, superseded), so the overnight digest must not mention it. Local only: no
+    network call, no config read. Both a valid seat and a valid key are required; anything else exits 2 and changes nothing (there is no
+    keyless form). One line out, never the key. Exit 0 withdrawn now, 1 nothing held for that request (also a repeat), 2 bad argument,
+    4 in flight (a digest that may hold it is already being sent: unknown whether it counted it, and it is not put back if that send fails),
+    5 could not commit (busy or unwritable; nothing changed or the line says what)."""
+    seat, rk = o.get("--seat"), o.get("--request-key")
+    if not isinstance(seat, str) or seat != text_q_clean(seat, 60) or not TEXT_Q_SEAT_RX.fullmatch(seat):
+        print("ERROR: --seat must be a seat name (letters, digits, . _ -; 2 to 60 characters) (nothing changed)")
+        return 2
+    if rk is None or not text_q_key_ok(rk):
+        print("ERROR: --request-key must be 6 to 128 characters: letters, digits, . _ : - (nothing changed)")
+        return 2
+    code, line = text_q_withdraw(seat, rk)
+    text_log("withdraw | %s | %s" % (seat, line))
+    print(line)
+    return code
 
 
 def ra_text(rec, reason):
@@ -2554,7 +3050,7 @@ def ra_text(rec, reason):
             print("TEXT not sent: " + problem)
             return
         cap = text_cap(cfg)
-        if text_today() >= cap:
+        if cap and text_today() >= cap:
             text_log(tag + " | not sent: daily cap of %d reached" % cap)
             print("TEXT not sent: daily cap of %d reached" % cap)
             return
@@ -2576,11 +3072,17 @@ def ra_cmd_text_check(o):
     """What the text setting says, with no network call. Never prints the topic."""
     cfg = text_cfg()
     base, topic, problem = text_ready(cfg)
-    print("TEXT config: %s; route %s; server %s; topic %s; daily cap %d; sent today %d"
+    print("TEXT config: %s; route %s; server %s; topic %s; daily cap %s; sent today %d"
           % ("enabled" if cfg.get("enabled") else "off", ra_txt(cfg.get("route") or "ntfy", 20),
              re.sub(r"^https?://", "", str(cfg.get("server") or "https://ntfy.sh"))[:60],
-             ("set (%d characters)" % len(topic)) if topic else "not set", text_cap(cfg), text_today()))
+             ("set (%d characters)" % len(topic)) if topic else "not set", text_cap_word(text_cap(cfg)), text_today()))
     print("TEXT ready" if (cfg.get("enabled") and not problem) else "TEXT not ready: " + (problem or "enabled is not true"))
+    w = text_q_quiet_window(cfg)
+    if w:
+        print("TEXT question quiet hours %02d:%02d to %s; %d held now%s" % (w[0] // 60, w[0] % 60, w[2], len(text_q_read(TEXT_Q_HELD)),
+                                                                          " (window open)" if text_q_in_quiet(cfg) else ""))
+    else:
+        print("TEXT question quiet hours: none (question texts send at any hour)")
     return 0
 
 
@@ -2599,7 +3101,7 @@ def ra_cmd_text_test(o):
         text_log("test | not sent: " + problem)
         print("TEXT not sent: " + problem)
         return 1
-    if text_today() >= text_cap(cfg):
+    if text_cap(cfg) and text_today() >= text_cap(cfg):
         print("TEXT not sent: daily cap of %d reached" % text_cap(cfg))
         return 1
     if DRY and not re.match(r"^http://(127\.0\.0\.1|localhost|\[::1\])", base):
@@ -3744,6 +4246,10 @@ def cli_main(mode, argv):
 
 def main():
     global _SEAT
+    try:
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")   # the hook payload is UTF-8, not the console page
+    except Exception:
+        pass
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if mode == "prompt":
         try:
@@ -3818,6 +4324,12 @@ def main():
         data = {}
     sid = data.get("session_id", "")
     tp = data.get("transcript_path", "")
+    if mode in ("ask", "notify"):                    # hooks: a session blocked on the owner mid-turn; prints nothing
+        if not brakes_on(sid):
+            out = text_ask(mode, data, tp)
+            if DRY and out:
+                print(out)
+        return 0
     if mode == "autocompact":
         text = last_assistant_text(tp)
         if already_played(sid, mode, text):
@@ -3968,8 +4480,17 @@ def main():
         # all three wait together while the person dictates
         run_seq(seq, label, say, _DEFER["items"])
         try:                                         # a question for the person may also text (off unless text_alerts says so)
+            if not brakes_on(sid):                   # the first reply after the quiet window sends the overnight digest
+                out = text_q_flush(text_cfg())
+                if DRY and out:
+                    print(out)
             if key in TEXT_Q_LABEL and not brakes_on(sid):
-                out = text_question(key, sound_line_seat(text) or label, first_line_raw(text), text_q_url(text))
+                out = text_question(key, sound_line_seat(text), first_line_raw(text), text_q_url(text))
+                if DRY and out:
+                    print(out)
+            if origin != "tick" and not mgr and not brakes_on(sid):      # a new question without a phrase (count went up)
+                out = text_question_new(sound_line_seat(text), text, text_q_url(text),
+                                        send=(key not in TEXT_Q_LABEL and key != "redalert"))
                 if DRY and out:
                     print(out)
         except Exception:

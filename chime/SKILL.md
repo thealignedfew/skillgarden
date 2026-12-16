@@ -9,7 +9,7 @@ One script, one set of rules. Each kind of moment in a Claude Code session has i
 
 ## How it works
 
-- Three hooks run `scripts/chime.py`: `decision` when a turn ends (Stop), `prompt` when the person submits a prompt (UserPromptSubmit), `autocompact` before an automatic compaction (PreCompact).
+- Three hooks run `scripts/chime.py`: `decision` when a turn ends (Stop), `prompt` when the person submits a prompt (UserPromptSubmit), `autocompact` before an automatic compaction (PreCompact; a house that has its own PreCompact script keeps that and installs no chime entry for it). Two optional hooks run the same script to text the person's phone when a session is stuck on a question: `ask` (PreToolUse on AskUserQuestion) and `notify` (Notification); see `references/red-alert.md`.
 - At the end of a turn the script picks ONE sound from the reply's first line and from what started the turn, shows a toast, and plays the sound.
 - The skill ships no audio. Every event's default sound is a short tone the script generates itself the first time it is needed, into the sounds folder of the person's chime home (see "Your settings live outside this folder"). Nothing is downloaded and nothing is written into this folder. A person can give any event their own mp3 or wav, or another generated tone.
 - Python 3 and its standard library only. Sound and toasts work on Windows (PowerShell, the Windows media player, `winsound`). On other systems the script runs and decides but cannot play.
@@ -68,7 +68,7 @@ chime.py sounds reset <event>                         back to the skill's defaul
 chime.py play urgent|major|important|compact|redalert "<SEAT>" "<what>"
 ```
 
-Only `.mp3` and `.wav` play. The rest (`sounds list`, `sounds styles`, `usage`, `redalert`) is in the full command list in `references/maintain.md`; the low-usage alarm is in `references/usage.md`, RED ALERT in `references/red-alert.md`.
+Only `.mp3` and `.wav` play. The rest (`sounds list`, `sounds styles`, `usage`, `redalert`, `text send`) is in the full command list in `references/maintain.md`; the low-usage alarm is in `references/usage.md`, RED ALERT in `references/red-alert.md`.
 
 ## The Soundboard
 

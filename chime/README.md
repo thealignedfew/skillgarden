@@ -6,7 +6,7 @@ A fresh install makes sound with nothing downloaded and ships no audio: every ev
 
 ## What you get
 
-- One script, `scripts/chime.py`, run by three Claude Code hooks (Stop, UserPromptSubmit, PreCompact). It never blocks or fails a session: every hook mode exits 0.
+- One script, `scripts/chime.py`, run by three Claude Code hooks (Stop, UserPromptSubmit, PreCompact), plus two optional ones for texts (PreToolUse on AskUserQuestion, Notification). It never blocks or fails a session: every hook mode exits 0.
 - 21 sound events, a toast per turn that needs you, spoken session names, and a mute for Zoom meetings, dictation, and a clock-out.
 - A low-usage alarm with a per-account mute (it needs a usage reader you name; see `references/usage.md`).
 - RED ALERT, a first-line phrase with a log of every firing and of your verdicts.
@@ -22,8 +22,8 @@ A fresh install makes sound with nothing downloaded and ships no audio: every ev
 ## Install
 
 1. Copy this folder to `~/.claude/skills/chime/` (on Windows `%USERPROFILE%\.claude\skills\chime`), or to the `skills` folder of another Claude Code account home.
-2. Add three hooks to that account's `settings.json`. They are shown, with the exact JSON, in `SKILL.md` under "Install". Hooks are never added for you: an agent that installs this shows you the edit and waits for your yes.
-3. Try it: set `CHIME_DRY_RUN=1` and see `SKILL.md`, "Verifying", or just finish a turn and listen for the tone.
+2. Add three hooks to that account's `settings.json`. They are shown, with the exact JSON, in `references/maintain.md` under "Install". Hooks are never added for you: an agent that installs this shows you the edit and waits for your yes.
+3. Try it: set `CHIME_DRY_RUN=1` and see `references/maintain.md`, "Verifying", or just finish a turn and listen for the tone.
 
 Your own settings, your sound files and the tones chime generates live in `~/.threadops/chime` (or the folder named by `CHIME_HOME`), never in the skill folder, so you can replace the skill folder with a newer one at any time and lose nothing. `SKILL.md` explains this, and what an agent should do when you ask it to customise chime.
 
