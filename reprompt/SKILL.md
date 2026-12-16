@@ -35,7 +35,8 @@ Two scripts do the counting, so the session never guesses: `scripts/keepwarm_tic
 - `/reprompt 3 4`: four fast ticks, four slow ticks, then warm. `/reprompt 1`: warm only. `/reprompt stop`, `/reprompt off` and `/reprompt 0`: end the loop (only a first number of 0 with nothing after it, so `/reprompt 2 0 7` keeps its meaning).
 - `/reprompt 3/10`: fast ticks every 10 minutes, for good. `/reprompt 3/5 6/4`: six ticks every 5 minutes, four slow ticks, then warm. `/reprompt 3 10/0`: ten fast ticks, then slow for good.
 - Typing the command again with numbers always starts the plan over.
-- A tick fires one period after arming, not at once, so eight quiet ticks at 50 minutes take about six and a half hours.
+- At level 2 or 3 with no quiet ticks first, the arming is itself a full tick: the script prints `MODE full`, the session runs its full check in the same turn before it replies, and that counts as tick 1 of the level (the `FIRST` cron is tick 2). A level 1 plan and quiet ticks arm as before.
+- Otherwise a tick fires one period after arming, not at once, so eight quiet ticks at 50 minutes take about six and a half hours.
 - The reply to the command says, in one line each: what runs now, what follows, the next tick time, how to stop.
 
 **A plan, tick by tick.** `/reprompt 3 2 1` arms a plan the script reports like this, one line per tick:
@@ -91,7 +92,8 @@ The user has said yes, and not one moment before:
    - a plan: `python "<TICK_DIR>/keepwarm_tick.py" --seat <SEAT> --arm --plan "a b c" --session "<transcript path>" --watch "<watch file>"`, with no `--loop`. It prints `PLAN a b c: ...`. Pass the numbers exactly as typed, slashes included (`--plan "3/10 6/4 0"`); `--plan 0`, `off` or `stop` records a stop instead.
    - one plain loop: the same with `--loop <KeepWarmHigh|KeepWarmLow|StandReadyLow|StandReadyMid|StandReadyHigh>` in place of `--plan`. Arming a plain loop ends any plan.
 3. `CronCreate(cron=<that cron>, recurring=false, prompt=<the wake prompt below, filled in>)`.
-4. Say the plan in one line (what runs now, what follows, the next tick) and how to stop it.
+4. If the arm printed `MODE full` (a plan at level 2 or 3 with no quiet ticks first), run the session's full check now, in this turn, before replying. It is tick 1 of that level, and the `FIRST` cron is tick 2.
+5. Say the plan in one line (what runs now, what follows, the next tick) and how to stop it.
 
 **Why a chain and not a recurring cron.** A 5-field cron cannot say "every 50 minutes": `*/50` fires at :00 and :50, gaps of 50 and 10, and any expression whose hour field repeats hourly has gaps summing to 60. A recurring job also gets late jitter, which can push a gap past the cache lifetime. A one-shot job has none. So each tick schedules the next one, and the script prints the exact cron, nudged one minute off :00 and :30.
 

@@ -227,6 +227,7 @@ def _plan_text(p):
 
 PLAN = None
 PLAN_NOTE = ""
+ARM_FULL = None                    # the level an arming runs its full tick at, or None
 _plan_wanted = bool(a.plan) or (a.loop or "").strip().lstrip("#").lower() in ("plan", "reprompt")
 key = key_for(a.session, a.seat)
 if _plan_wanted:
@@ -245,6 +246,8 @@ if _plan_wanted:
         if len(_bs) > 1:
             PLAN["bs"] = _bs                       # one count per level (/reprompt 3 n/y)
         PLAN["text"] = _plan_text(PLAN)
+        if PLAN["level"] in (2, 3):     # no quiet ticks first: the arming is tick 1 of its level, a full tick
+            PLAN["k"], ARM_FULL = 1, PLAN["level"]
     else:
         PLAN = _pst.get("plan") if isinstance(_pst.get("plan"), dict) else None
         if PLAN is None:
@@ -583,6 +586,9 @@ if _pu3 and _pu3 != "none":
 
 # 5. Optional signature, from a command of yours, to a file only.
 if a.arm:
+    if ARM_FULL:
+        print("MODE full: run this session's full check now, in this turn, before replying. An arming at level %d with "
+              "no quiet ticks first is tick 1 of that level; the FIRST cron above is tick 2." % ARM_FULL)
     sys.exit(0)
 if SIGNATURE_CMD and a.session and os.path.isfile(a.session):
     try:
