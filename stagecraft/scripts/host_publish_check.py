@@ -16,8 +16,8 @@ Checks, in this order:
      or comment) is refused with the reason.
   3. Every inline script parses (node --check). Node is optional: without it this one check is skipped and a
      "note:" line says so. --no-node skips it on purpose, with the same note.
-  4. A script that calls window.claude with no guard gets a "warning:" (not a refusal in this version): off claude.ai
-     there is no window.claude, so the call needs a fallback.
+  4. A script that calls window.claude with no guard gets a "warning:" (not a refusal in this version) that names the line and the call:
+     off claude.ai there is no window.claude, so the call needs a fallback.
   5. The header: a page that carries the headless form of the artifact header passes; one that carries the live
      claude.ai form (its author status reads a claude.ai page database) gets a "warning:". No header is fine here.
 
@@ -70,10 +70,11 @@ def problems_for(path, terms_file, use_node):
         warnings.append("warning: the owner's name appears %d time(s) outside comments (page text or script) and was left as written" % len(rep["residual"]))
 
     text = open(path, "rb").read().decode("utf-8")
-    blocks = []
+    blocks, starts = [], []
     for m in SCRIPT_RE.finditer(text):
         if S._script_is_js(m.group(1)):
             blocks.append((m.group(1), m.group(2)))
+            starts.append(m.start(2))
 
     if blocks:
         node = shutil.which("node") if use_node else None
@@ -103,13 +104,16 @@ def problems_for(path, terms_file, use_node):
                     except OSError:
                         pass
 
-    unguarded = 0
-    for attrs, body in blocks:
+    unguarded = []
+    for (attrs, body), start in zip(blocks, starts):
+        if re.search(r"<!--\s*PB:SCRIPT\s*-->\s*<script\b[^>]*>\s*$", text[max(0, start - 600):start]):
+            continue   # the Stagecraft include's own script: it reads window.claude once into caps.present and guards every use by that, which this check cannot see
         for m in CLAUDE_CALL.finditer(body):
             if not GUARD_BEFORE.search(body[max(0, m.start() - 200):m.start()]):
-                unguarded += 1
+                unguarded.append((text.count("\n", 0, start + m.start()) + 1, m.group(0)))
     if unguarded:
-        warnings.append("warning: %d call(s) to window.claude have no guard; off claude.ai there is no window.claude, so each needs a fallback" % unguarded)
+        where = "; ".join("line %d: %s" % (ln, re.sub(r"\s+", "", call)) for ln, call in unguarded[:5]) + ("; and %d more" % (len(unguarded) - 5) if len(unguarded) > 5 else "")
+        warnings.append("warning: %d call(s) to window.claude have no guard (%s); off claude.ai there is no window.claude, so each needs a fallback" % (len(unguarded), where))
 
     if "data-artifact-header" in text:
         if re.search(r"headless\s*:\s*true", text):

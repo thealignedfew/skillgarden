@@ -1,4 +1,4 @@
-<!-- Stagecraft 0.4.6 (snippet). One include that turns an HTML artifact page into a small self-contained app.
+<!-- Stagecraft 0.5.2 (snippet). One include that turns an HTML artifact page into a small self-contained app.
      Three marked parts, copy all three:
        1. PB:STYLE  : one style block, first thing in the page content (the neutral palette named "default", then the components);
        2. PB:HEADER : markup, first thing in the page content (header box, detail rail, Options panel, tooltip, comment box);
@@ -16,43 +16,53 @@
      comments when publishing so rulings, answers, option mirroring and comments can work. -->
 <!-- PB:STYLE -->
 <style>
-/* Stagecraft 0.4.6. Tokens first: one neutral palette called "default", light and dark. Every text color is at least 7:1 on --bg and --surface, every border at least 3:1 (tests/contrast_check.py computes it). The page's own colors use these tokens: --bg --surface --fg --muted --line --accent --accent-soft --ask --ask-soft --ok --warn --warn-soft. */
-:root { --bg: #f3f6fa; --surface: #ffffff; --fg: #14181f; --muted: #444c58; --line: #67727f; --accent: #0f4a80; --accent-soft: #dcebf8; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; --shade: rgba(10, 14, 20, .45); --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; color-scheme: light; }
+/* Stagecraft 0.5.2. Tokens first: one neutral palette called "default", light and dark. Every text color is at least 7:1 on --bg and --surface, every border at least 3:1 (tests/contrast_check.py computes it). The page's own colors use these tokens: --bg --surface --fg --muted --line --accent --accent-soft --ask --ask-soft --ok --warn --warn-soft. */
+:root { --bg: #f3f6fa; --surface: #ffffff; --fg: #14181f; --muted: #444c58; --line: #67727f; --line-strong: #4c5460; --line-faint: #b3b8bf; --ctl: #67727f; --accent: #0f4a80; --accent-soft: #dcebf8; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; --shade: rgba(10, 14, 20, .45); --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; color-scheme: light; }
 :root[data-contrast="standard"] { --muted: #5a6573; --accent: #1b62a8; --ask: #b3261a; --ok: #2d6a2a; --warn: #8a5600; }
 :root { --ws-orange: #b34a00; --ws-purple: #7a3fb0; --ws-green: #2c7a2a; --ws-yellow: #8a6a00; --ws-blue: #1e6bb8; --ws-pink: #b83280; }
-:root[data-ws="default"] { --bg: #f3f6fa; --surface: #ffffff; --fg: #14181f; --muted: #444c58; --line: #67727f; --accent: #0f4a80; --accent-soft: #dcebf8; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
-@media (prefers-color-scheme: dark) { :root:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #0b0f14; --surface: #131a22; --fg: #f2f5f8; --muted: #c4ccd6; --line: #6a86a3; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #ff9b6b; --ask-soft: #40200f; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
-:root[data-ptheme="dark"], :root[data-theme="dark"]:not([data-ptheme="light"]) { --bg: #0b0f14; --surface: #131a22; --fg: #f2f5f8; --muted: #c4ccd6; --line: #6a86a3; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #ff9b6b; --ask-soft: #40200f; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
+:root[data-ws="default"] { --bg: #f3f6fa; --surface: #ffffff; --fg: #14181f; --muted: #444c58; --line: #67727f; --line-strong: #4c5460; --line-faint: #b3b8bf; --ctl: #67727f; --accent: #0f4a80; --accent-soft: #dcebf8; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #0b0f14; --surface: #131a22; --fg: #f2f5f8; --muted: #c4ccd6; --line: #6a86a3; --line-strong: #92a6bc; --line-faint: #3e5062; --ctl: #6a86a3; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #ff9b6b; --ask-soft: #40200f; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
+:root[data-ptheme="dark"], :root[data-theme="dark"]:not([data-ptheme="light"]) { --bg: #0b0f14; --surface: #131a22; --fg: #f2f5f8; --muted: #c4ccd6; --line: #6a86a3; --line-strong: #92a6bc; --line-faint: #3e5062; --ctl: #6a86a3; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #ff9b6b; --ask-soft: #40200f; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
 @media (prefers-color-scheme: dark) { :root[data-contrast="standard"]:not([data-ptheme="light"]):not([data-theme="light"]) { --muted: #8794a5; --accent: #6db8ff; --ask: #ff9b6b; --ok: #89d185; --warn: #f0b35e; } }
 @media (prefers-color-scheme: dark) { :root:not([data-ptheme="light"]):not([data-theme="light"]) { --ws-orange: #ff9a4d; --ws-purple: #c79bff; --ws-green: #7fd67a; --ws-yellow: #e8c547; --ws-blue: #6db8ff; --ws-pink: #ff8fc8; } }
 :root[data-contrast="standard"][data-ptheme="dark"], :root[data-contrast="standard"][data-theme="dark"]:not([data-ptheme="light"]) { --muted: #8794a5; --accent: #6db8ff; --ask: #ff9b6b; --ok: #89d185; --warn: #f0b35e; }
 :root[data-ptheme="dark"], :root[data-theme="dark"]:not([data-ptheme="light"]) { --ws-orange: #ff9a4d; --ws-purple: #c79bff; --ws-green: #7fd67a; --ws-yellow: #e8c547; --ws-blue: #6db8ff; --ws-pink: #ff8fc8; }
 /* 0.4.4: reader.palette "home": the page wears its account home's palette (orange, purple, green, yellow, blue, pink), light and dark, copied from the parley header snippet (sha1 9249e9231410; a colour change there is sent to this skill as one line). Always high contrast, so these rules come after reader.contrast and win over it. --warn and --warn-soft are this skill's own, the same as the neutral palette. tests/contrast_check.py checks all six. */
-:root[data-home="orange"] { --bg: #fbf5ec; --surface: #ffffff; --fg: #2a1d0e; --muted: #57452f; --line: #a65412; --accent: #7a3f0d; --accent-soft: #f8ecdc; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #365516; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
-@media (prefers-color-scheme: dark) { :root[data-home="orange"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #221a0f; --surface: #2c2214; --fg: #e3c9a2; --muted: #d2b994; --line: #8f6e42; --accent: #f79a32; --accent-soft: #302210; --ask: #ff9466; --ask-soft: #3b1d0e; --ok: #bdd07a; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
-:root[data-home="orange"][data-ptheme="dark"], :root[data-home="orange"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #221a0f; --surface: #2c2214; --fg: #e3c9a2; --muted: #d2b994; --line: #8f6e42; --accent: #f79a32; --accent-soft: #302210; --ask: #ff9466; --ask-soft: #3b1d0e; --ok: #bdd07a; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
-:root[data-home="green"] { --bg: #f2f8f4; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #10452b; --accent: #10452b; --accent-soft: #dcefe4; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
-@media (prefers-color-scheme: dark) { :root[data-home="green"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #06140d; --fg: #ffffff; --muted: #c8c8c8; --line: #2c8a58; --accent: #4fd18b; --accent-soft: #0d2e1d; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
-:root[data-home="green"][data-ptheme="dark"], :root[data-home="green"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #06140d; --fg: #ffffff; --muted: #c8c8c8; --line: #2c8a58; --accent: #4fd18b; --accent-soft: #0d2e1d; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
-:root[data-home="purple"] { --bg: #f6f2fa; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #5b2c83; --accent: #5b2c83; --accent-soft: #ece0f6; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
-@media (prefers-color-scheme: dark) { :root[data-home="purple"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #110a18; --fg: #ffffff; --muted: #c8c8c8; --line: #8457b3; --accent: #c79bf0; --accent-soft: #2a1840; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
-:root[data-home="purple"][data-ptheme="dark"], :root[data-home="purple"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #110a18; --fg: #ffffff; --muted: #c8c8c8; --line: #8457b3; --accent: #c79bf0; --accent-soft: #2a1840; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
-:root[data-home="yellow"] { --bg: #fcf9ec; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #a8890a; --accent: #5c4803; --accent-soft: #f7edc4; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
-@media (prefers-color-scheme: dark) { :root[data-home="yellow"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #141003; --fg: #ffffff; --muted: #c8c8c8; --line: #b8940b; --accent: #ffd23f; --accent-soft: #2e2605; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
-:root[data-home="yellow"][data-ptheme="dark"], :root[data-home="yellow"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #141003; --fg: #ffffff; --muted: #c8c8c8; --line: #b8940b; --accent: #ffd23f; --accent-soft: #2e2605; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
-:root[data-home="blue"] { --bg: #f1f6fb; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #145da0; --accent: #0f4a80; --accent-soft: #dcebf8; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
-@media (prefers-color-scheme: dark) { :root[data-home="blue"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #061220; --fg: #ffffff; --muted: #c8c8c8; --line: #3d87d1; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
-:root[data-home="blue"][data-ptheme="dark"], :root[data-home="blue"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #061220; --fg: #ffffff; --muted: #c8c8c8; --line: #3d87d1; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
-:root[data-home="pink"] { --bg: #fdf2f7; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #b4185a; --accent: #8a1044; --accent-soft: #fbe0ec; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
-@media (prefers-color-scheme: dark) { :root[data-home="pink"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #1a0710; --fg: #ffffff; --muted: #c8c8c8; --line: #d9458a; --accent: #ff8fc0; --accent-soft: #3a0f24; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
-:root[data-home="pink"][data-ptheme="dark"], :root[data-home="pink"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #1a0710; --fg: #ffffff; --muted: #c8c8c8; --line: #d9458a; --accent: #ff8fc0; --accent-soft: #3a0f24; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
+:root[data-home="orange"] { --bg: #fbf5ec; --surface: #ffffff; --fg: #2a1d0e; --muted: #57452f; --line: #a65412; --line-strong: #7a4111; --line-faint: #d2aa88; --ctl: #a65412; --accent: #7a3f0d; --accent-soft: #f8ecdc; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #365516; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-home="orange"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #221a0f; --surface: #2c2214; --fg: #e3c9a2; --muted: #d2b994; --line: #8f6e42; --line-strong: #c6aa81; --line-faint: #5e482b; --ctl: #8f6e42; --accent: #f79a32; --accent-soft: #302210; --ask: #ff9466; --ask-soft: #3b1d0e; --ok: #bdd07a; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
+:root[data-home="orange"][data-ptheme="dark"], :root[data-home="orange"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #221a0f; --surface: #2c2214; --fg: #e3c9a2; --muted: #d2b994; --line: #8f6e42; --line-strong: #c6aa81; --line-faint: #5e482b; --ctl: #8f6e42; --accent: #f79a32; --accent-soft: #302210; --ask: #ff9466; --ask-soft: #3b1d0e; --ok: #bdd07a; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
+:root[data-home="green"] { --bg: #f2f8f4; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #10452b; --line-strong: #13221a; --line-faint: #88a295; --ctl: #10452b; --accent: #10452b; --accent-soft: #dcefe4; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-home="green"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #06140d; --fg: #ffffff; --muted: #c8c8c8; --line: #2c8a58; --line-strong: #69ac88; --line-faint: #194f32; --ctl: #2c8a58; --accent: #4fd18b; --accent-soft: #0d2e1d; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
+:root[data-home="green"][data-ptheme="dark"], :root[data-home="green"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #06140d; --fg: #ffffff; --muted: #c8c8c8; --line: #2c8a58; --line-strong: #69ac88; --line-faint: #194f32; --ctl: #2c8a58; --accent: #4fd18b; --accent-soft: #0d2e1d; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
+:root[data-home="purple"] { --bg: #f6f2fa; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #5b2c83; --line-strong: #331e45; --line-faint: #ad96c1; --ctl: #5b2c83; --accent: #5b2c83; --accent-soft: #ece0f6; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-home="purple"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #110a18; --fg: #ffffff; --muted: #c8c8c8; --line: #8457b3; --line-strong: #ad8fcc; --line-faint: #4a3066; --ctl: #8457b3; --accent: #c79bf0; --accent-soft: #2a1840; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
+:root[data-home="purple"][data-ptheme="dark"], :root[data-home="purple"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #110a18; --fg: #ffffff; --muted: #c8c8c8; --line: #8457b3; --line-strong: #ad8fcc; --line-faint: #4a3066; --ctl: #8457b3; --accent: #c79bf0; --accent-soft: #2a1840; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
+:root[data-home="yellow"] { --bg: #fcf9ec; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #a8890a; --line-strong: #66540e; --line-faint: #d4c484; --ctl: #a8890a; --accent: #5c4803; --accent-soft: #f7edc4; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-home="yellow"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #141003; --fg: #ffffff; --muted: #c8c8c8; --line: #b8940b; --line-strong: #d2bb63; --line-faint: #665207; --ctl: #b8940b; --accent: #ffd23f; --accent-soft: #2e2605; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
+:root[data-home="yellow"][data-ptheme="dark"], :root[data-home="yellow"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #141003; --fg: #ffffff; --muted: #c8c8c8; --line: #b8940b; --line-strong: #d2bb63; --line-faint: #665207; --ctl: #b8940b; --accent: #ffd23f; --accent-soft: #2e2605; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
+:root[data-home="blue"] { --bg: #f1f6fb; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #145da0; --line-strong: #14436f; --line-faint: #8aaed0; --ctl: #145da0; --accent: #0f4a80; --accent-soft: #dcebf8; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-home="blue"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #061220; --fg: #ffffff; --muted: #c8c8c8; --line: #3d87d1; --line-strong: #73a8de; --line-faint: #224c78; --ctl: #3d87d1; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
+:root[data-home="blue"][data-ptheme="dark"], :root[data-home="blue"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #061220; --fg: #ffffff; --muted: #c8c8c8; --line: #3d87d1; --line-strong: #73a8de; --line-faint: #224c78; --ctl: #3d87d1; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
+:root[data-home="pink"] { --bg: #fdf2f7; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #b4185a; --line-strong: #811744; --line-faint: #da8cac; --ctl: #b4185a; --accent: #8a1044; --accent-soft: #fbe0ec; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-home="pink"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #1a0710; --fg: #ffffff; --muted: #c8c8c8; --line: #d9458a; --line-strong: #e47cac; --line-faint: #7a264d; --ctl: #d9458a; --accent: #ff8fc0; --accent-soft: #3a0f24; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; } }
+:root[data-home="pink"][data-ptheme="dark"], :root[data-home="pink"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #1a0710; --fg: #ffffff; --muted: #c8c8c8; --line: #d9458a; --line-strong: #e47cac; --line-faint: #7a264d; --ctl: #d9458a; --accent: #ff8fc0; --accent-soft: #3a0f24; --ask: #f38518; --ask-soft: #221203; --ok: #89d185; --warn: #f0b35e; --warn-soft: #3a2a14; --shade: rgba(0, 0, 0, .6); color-scheme: dark; }
+/* 0.5.0: two more themes, Orange and Neutral, and the Lines choice (the same names and values as the parley header: data-ptheme="orange"|"neutral", data-plines="strong"|"accent"|"faint"|"off"). The rules carry html:root:root:root so that they beat every account palette and the standard-contrast rules; Orange is one dark palette whatever the browser says; Neutral drops the account colour and decides light or dark exactly as every other palette does (the browser setting, unless the host sets data-theme), and sets the six workspace colours itself. --line-strong is the Strong choice (at least 1.5:1 from Subtle), --line-faint the Faint choice (about halfway to the card colour, never under 1.5:1), --ctl is the border of a control and is always the Subtle value, so Lines Off never takes the edge off an input or a button. tests/contrast_check.py holds every value to its floor. */
+html:root:root:root[data-ptheme="orange"] { --bg: #602c07; --surface: #78390c; --fg: #ffffff; --muted: #fff1e0; --line: #f0b070; --accent: #ffe3bf; --accent-soft: #4a2205; --ask: #ffe0d6; --ask-soft: #4a1a0c; --ok: #e4f9d8; --warn: #fff0c0; --warn-soft: #4d3208; --line-strong: #f9e2ca; --line-faint: #b4743e; --ctl: #f0b070; --shade: rgba(0, 0, 0, .6); --ws-orange: #ff9a4d; --ws-purple: #c79bff; --ws-green: #7fd67a; --ws-yellow: #e8c547; --ws-blue: #6db8ff; --ws-pink: #ff8fc8; color-scheme: dark; }
+html:root:root:root[data-ptheme="neutral"] { --bg: #ffffff; --surface: #ffffff; --fg: #000000; --muted: #3a3a3a; --line: #6b6b6b; --accent: #000000; --accent-soft: #ececec; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; --line-strong: #505050; --line-faint: #b5b5b5; --ctl: #6b6b6b; --shade: rgba(10, 14, 20, .45); --ws-orange: #b34a00; --ws-purple: #7a3fb0; --ws-green: #2c7a2a; --ws-yellow: #8a6a00; --ws-blue: #1e6bb8; --ws-pink: #b83280; color-scheme: light; }
+@media (prefers-color-scheme: dark) { html:root:root:root[data-ptheme="neutral"]:not([data-theme="light"]) { --bg: #000000; --surface: #0d0d0d; --fg: #ffffff; --muted: #cfcfcf; --line: #8c8c8c; --accent: #ffffff; --accent-soft: #262626; --ask: #ff9b6b; --ask-soft: #2a1408; --ok: #89d185; --warn: #f0b35e; --warn-soft: #2a2110; --line-strong: #aeaeae; --line-faint: #4c4c4c; --ctl: #8c8c8c; --shade: rgba(0, 0, 0, .6); --ws-orange: #ff9a4d; --ws-purple: #c79bff; --ws-green: #7fd67a; --ws-yellow: #e8c547; --ws-blue: #6db8ff; --ws-pink: #ff8fc8; color-scheme: dark; } }
+html:root:root:root[data-ptheme="neutral"][data-theme="dark"] { --bg: #000000; --surface: #0d0d0d; --fg: #ffffff; --muted: #cfcfcf; --line: #8c8c8c; --accent: #ffffff; --accent-soft: #262626; --ask: #ff9b6b; --ask-soft: #2a1408; --ok: #89d185; --warn: #f0b35e; --warn-soft: #2a2110; --line-strong: #aeaeae; --line-faint: #4c4c4c; --ctl: #8c8c8c; --shade: rgba(0, 0, 0, .6); --ws-orange: #ff9a4d; --ws-purple: #c79bff; --ws-green: #7fd67a; --ws-yellow: #e8c547; --ws-blue: #6db8ff; --ws-pink: #ff8fc8; color-scheme: dark; }
+html:root:root:root:root[data-plines="strong"] { --line: var(--line-strong); }
+html:root:root:root:root[data-plines="accent"] { --line: var(--accent); }
+html:root:root:root:root[data-ptheme="neutral"][data-plines="accent"] { --line: var(--ctl); }
+html:root:root:root:root[data-plines="faint"] { --line: var(--line-faint); }
+html:root:root:root:root[data-plines="off"] { --line: transparent; }
 html, body { background: var(--bg); color: var(--fg); }
 body { margin: 0; font: 15px/1.55 var(--body); }
 [hidden] { display: none !important; }
 *, *::before, *::after { box-sizing: border-box; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, th:focus-visible, [tabindex]:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-kbd { font: 12px/1 var(--mono); padding: 2px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); color: var(--fg); white-space: nowrap; }
+kbd { font: 12px/1 var(--mono); padding: 2px 6px; border: 1px solid var(--ctl); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); color: var(--fg); white-space: nowrap; }
 
 /* Shell: one page scroll, 16px gutters, room for the fixed detail rail on wide screens */
 #pb-shell { margin: 0 auto; width: min(var(--pb-width, 1600px), 100%); padding-block: 8px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: block; }
@@ -190,7 +200,7 @@ html[data-pb-flist="strip"] { overflow-anchor: none; }
 .ah-rail .lv button { font: 500 11.5px/1.2 var(--body); border: 1px solid transparent; background: transparent; color: var(--muted); border-radius: 6px; padding: 3px 4px; cursor: pointer; }
 .ah-rail .lv button[aria-pressed="true"] { background: var(--accent); color: var(--bg); font-weight: 600; }
 .ah-rail .hint { font-size: 10px; color: var(--muted); text-align: center; line-height: 1.4; }
-.ah-rail .railpos { font-weight: 600; font-size: 10.5px; line-height: 1.2; border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 6px; padding: 3px 4px; cursor: pointer; }
+.ah-rail .railpos { font-weight: 600; font-size: 10.5px; line-height: 1.2; border: 1px solid var(--ctl); background: transparent; color: var(--muted); border-radius: 6px; padding: 3px 4px; cursor: pointer; }
 .ah-rail[hidden] { display: none; }
 @media (max-width: 1140px) { .ah-rail { position: static; transform: none; width: auto; grid-auto-flow: column; justify-content: start; align-items: center; gap: 10px; padding: 6px 10px; box-shadow: none; margin: 8px 0; } .ah-rail input[type="range"] { writing-mode: horizontal-tb; direction: ltr; width: 110px; height: 22px; cursor: ew-resize; } .ah-rail .lv { grid-auto-flow: column; } .ah-rail .hint, .ah-rail .railpos { display: none; } }
 html[data-railpos="top"] .ah-rail, html[data-pb-railauto="1"] .ah-rail { position: static; transform: none; width: auto; grid-auto-flow: column; justify-content: start; align-items: center; gap: 10px; padding: 6px 10px; box-shadow: none; margin: 8px 0; }
@@ -210,7 +220,7 @@ body[data-lvl="0"] .l1, body[data-lvl="0"] .l2, body[data-lvl="0"] .l3, body[dat
 .pb-opt-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pb-opt-row label { flex: 1 1 auto; min-width: 0; }
 .pb-opt select, .pb-opt button, .pb-btn { font: 500 13px/1.2 var(--body); padding: 6px 10px; border: 1px solid var(--accent); border-radius: 6px; background: transparent; color: var(--accent); cursor: pointer; }
-.pb-opt select { background: var(--surface); color: var(--fg); border-color: var(--line); }
+.pb-opt select { background: var(--surface); color: var(--fg); border-color: var(--ctl); }
 .pb-opt button:hover, .pb-btn:hover { background: var(--accent-soft); }
 .pb-btn:disabled, .pb-opt button:disabled { opacity: .55; cursor: default; }
 .pb-btn[aria-pressed="true"] { background: var(--accent-soft); font-weight: 600; }
@@ -222,7 +232,7 @@ body[data-lvl="0"] .l1, body[data-lvl="0"] .l2, body[data-lvl="0"] .l3, body[dat
 
 /* Tabs and the Log */
 .ah-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; border-bottom: 2px solid var(--line); }
-.ah-tabs button { font: inherit; font-size: .95rem; padding: 8px 14px; border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--surface); color: var(--fg); cursor: pointer; }
+.ah-tabs button { font: inherit; font-size: .95rem; padding: 8px 14px; border: 1px solid var(--ctl); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--surface); color: var(--fg); cursor: pointer; }
 .ah-tabs button[aria-selected="true"] { background: var(--accent); color: var(--bg); font-weight: 700; }
 .ah-tabs .n { font-size: .8em; margin-left: 6px; opacity: .85; }
 .ah-log { display: grid; gap: 14px; }
@@ -237,7 +247,7 @@ body[data-lvl="0"] .l1, body[data-lvl="0"] .l2, body[data-lvl="0"] .l3, body[dat
 
 /* Tables: never inside a scroll box, never with a max height */
 .pb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 8px; }
-.pb-tools input[type="search"] { flex: 1 1 200px; min-width: 0; max-width: 360px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); }
+.pb-tools input[type="search"] { flex: 1 1 200px; min-width: 0; max-width: 360px; padding: 6px 10px; border: 1px solid var(--ctl); border-radius: 6px; background: var(--surface); color: var(--fg); }
 .pb-count { font: 12.5px/1.3 var(--mono); color: var(--muted); }
 .pb-count .pb-seg { display: inline-block; white-space: nowrap; }
 .pb-link, .pb-tools button { font: 500 12.5px/1.2 var(--body); border: 0; background: transparent; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; padding: 2px 4px; }
@@ -286,11 +296,11 @@ html[data-pb-rows] .pb-table[data-pb-prose] tbody td:not(.pb-rcell), html[data-p
 .pb-copywrap > .pb-btn { position: absolute; top: 6px; right: 6px; }
 .pb-copy { position: relative; }
 .pb-copybox { display: grid; gap: 4px; margin-top: 6px; }
-.pb-copybox textarea { width: 100%; min-height: 4em; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); font: 12.5px/1.4 var(--mono); }
+.pb-copybox textarea { width: 100%; min-height: 4em; padding: 6px 8px; border: 1px solid var(--ctl); border-radius: 6px; background: var(--surface); color: var(--fg); font: 12.5px/1.4 var(--mono); }
 
 /* Cards and chips that filter */
 .pb-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 8px 0; }
-.pb-card { display: grid; gap: 4px; text-align: left; align-content: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); cursor: pointer; font: inherit; min-width: 0; }
+.pb-card { display: grid; gap: 4px; text-align: left; align-content: start; padding: 10px 12px; border: 1px solid var(--ctl); border-radius: 8px; background: var(--surface); color: var(--fg); cursor: pointer; font: inherit; min-width: 0; }
 .pb-card:hover { background: var(--accent-soft); }
 .pb-card[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .pb-cards.pb-active .pb-card[aria-pressed="false"] { opacity: .7; }
@@ -298,7 +308,7 @@ html[data-pb-rows] .pb-table[data-pb-prose] tbody td:not(.pb-rcell), html[data-p
 .pb-card .pb-card-l { font-size: 13px; color: var(--muted); }
 .pb-card .pb-spark { display: block; margin-top: 2px; }
 .pb-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.pb-fchip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--fg); cursor: pointer; font: 500 13px/1.2 var(--body); }
+.pb-fchip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--ctl); border-radius: 999px; background: var(--surface); color: var(--fg); cursor: pointer; font: 500 13px/1.2 var(--body); }
 .pb-fchip b { font-variant-numeric: tabular-nums; }
 .pb-fchip[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
 .pb-chips.pb-active .pb-fchip[aria-pressed="false"] { opacity: .7; }
@@ -324,9 +334,9 @@ html[data-pb-rows] .pb-table[data-pb-prose] tbody td:not(.pb-rcell), html[data-p
 
 /* Rulings */
 .pb-rcell { min-width: 11em; }
-.pb-rseg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; max-width: 100%; }
+.pb-rseg { display: inline-flex; border: 1px solid var(--ctl); border-radius: 999px; overflow: hidden; max-width: 100%; }
 .pb-rseg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); font: 500 12px/1 var(--body); padding: 6px 10px; cursor: pointer; }
-.pb-rseg button + button { border-left: 1px solid var(--line); }
+.pb-rseg button + button { border-left: 1px solid var(--ctl); }
 .pb-rseg button[aria-pressed="true"][data-v="approve"] { background: var(--accent-soft); color: var(--ok); font-weight: 600; }
 .pb-rseg button[aria-pressed="true"][data-v="hold"] { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 .pb-rseg button[aria-pressed="true"][data-v="strike"] { background: var(--ask-soft); color: var(--ask); font-weight: 600; }
@@ -352,7 +362,7 @@ tr.pb-struck td:not(.pb-rcell) { text-decoration: line-through; color: var(--mut
 .pb-ask-dflt { color: var(--muted); font-size: 14px; margin: 0 !important; }
 .pb-saved { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--ok); padding: 2px 0 2px 8px; }
 .pb-saved .pb-when { display: block; font: 11.5px/1.4 var(--mono); color: var(--muted); }
-.pb-ask textarea, .pb-composer textarea { width: 100%; min-height: 4.2em; resize: vertical; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.pb-ask textarea, .pb-composer textarea { width: 100%; min-height: 4.2em; resize: vertical; padding: 6px 8px; border: 1px solid var(--ctl); border-radius: 6px; background: var(--bg); color: var(--fg); }
 .pb-btnrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* 0.2.0 layout helpers. pb-row: children side by side while the window is wide, stacked when it is narrow (layout.spare_width). pb-grid: cards in as many columns as fit. pb-facts: label and value pairs that wrap as a unit. */
 .pb-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; }
@@ -405,7 +415,7 @@ html[data-pb-density="compact"] .pb-card { padding: 7px 10px; }
 <!-- /PB:STYLE -->
 
 <!-- PB:HEADER -->
-<div id="pb-top" data-playbook="0.4.6">
+<div id="pb-top" data-playbook="0.5.2">
   <div class="ah" id="ah" data-artifact-header="2.10" data-live="grey" role="note" aria-label="Who made this page and whether it is watched">
     <span class="ah-st"><span class="ah-dot" aria-hidden="true"></span><span id="ah-status">Author status unknown</span></span>
     <span id="ah-by">Authored by <b id="ah-seat">unknown author</b> <span class="ah-uuid" id="ah-uuid"></span></span>
@@ -454,13 +464,13 @@ html[data-pb-density="compact"] .pb-card { padding: 7px 10px; }
 
 <!-- PB:SCRIPT -->
 <script>
-/* Stagecraft 0.4.6. One global, PB. One page config object, PB_CONFIG, defined by the page before this script.
+/* Stagecraft 0.5.2. One global, PB. One page config object, PB_CONFIG, defined by the page before this script.
    Everything is driven by data attributes; see BUILD_NOTES.md for the API. Plain JavaScript, no build step. */
 (function () {
 "use strict";
 var d = document, root = d.documentElement;
 var PB = window.PB = window.PB || {};
-PB.version = "0.4.6";
+PB.version = "0.5.2";
 var CFG = window.PB_CONFIG = window.PB_CONFIG || {};
 var readyResolve; PB.ready = new Promise(function (r) { readyResolve = r; });
 PB.warnings = [];
@@ -491,12 +501,12 @@ CFG.key = CFGKEY;
 var CATDEF = { "layout.page_width": "wide", "layout.max_width_px": 1440, "layout.text_blocks": "match", "layout.measure_ch": 75, "layout.spare_width": "side_by_side", "layout.density": "comfortable", "layout.float_gap_px": 32,
   "tables.rows": "one_line", "tables.long_text": "shrink_then_widen", "tables.min_font_px": 11, "tables.narrow_screen": "drop_columns", "tables.filter_box_rows": 8, "tables.column_tools": "on",
   "numbers.currency": "USD", "numbers.money_decimals": "0", "numbers.negatives": "parentheses", "numbers.currency_label": "totals", "numbers.percent_decimals": "1",
-  "reader.theme": "auto", "reader.contrast": "high", "reader.palette": "neutral", "reader.palette_map": {}, "reader.tooltips": "auto", "reader.detail_default": "1", "reader.log_tab": "on", "reader.tab_close": "extension", "reader.tab_close_prompt": "off", "reader.shortcuts": "on", "reader.floating_menu": "on", "reader.floating_list": "on", "reader.bind_shortcuts": "on", "reader.shortcut_keys": {}, "links.claude_pages": "browser",
+  "reader.theme": "auto", "reader.lines": "subtle", "reader.contrast": "high", "reader.palette": "neutral", "reader.palette_map": {}, "reader.tooltips": "auto", "reader.detail_default": "1", "reader.log_tab": "on", "reader.tab_close": "extension", "reader.tab_close_prompt": "off", "reader.shortcuts": "on", "reader.floating_menu": "on", "reader.floating_list": "on", "reader.bind_shortcuts": "on", "reader.shortcut_keys": {}, "links.claude_pages": "browser",
   "header.author": "full", "freshness.placement": "float_right", "feedback.undo_countdown": "when_item_moves", "feedback.undo_seconds": 5 };
 var CHOICE = { "layout.page_width": ["wide", "fill", "reading"], "layout.text_blocks": ["match", "measure"], "layout.spare_width": ["side_by_side", "leave"], "layout.density": ["comfortable", "compact"],
   "tables.rows": ["one_line", "wrap"], "tables.long_text": ["shrink_then_widen", "widen", "wrap", "cut"], "tables.narrow_screen": ["drop_columns", "page_scroll", "stack"], "tables.column_tools": ["on", "off"],
   "numbers.money_decimals": ["0", "2"], "numbers.negatives": ["parentheses", "minus"], "numbers.currency_label": ["totals", "every", "none"], "numbers.percent_decimals": ["0", "1", "2"],
-  "reader.theme": ["auto", "dark", "light"], "reader.contrast": ["high", "standard"], "reader.palette": ["neutral", "workspace", "home"], "reader.tooltips": ["auto", "hover", "click"], "reader.detail_default": ["0", "1", "2", "3"],
+  "reader.theme": ["auto", "dark", "light", "orange", "neutral"], "reader.lines": ["subtle", "strong", "accent", "faint", "off"], "reader.contrast": ["high", "standard"], "reader.palette": ["neutral", "workspace", "home"], "reader.tooltips": ["auto", "hover", "click"], "reader.detail_default": ["0", "1", "2", "3"],
   "reader.log_tab": ["on", "hidden", "off"], "reader.tab_close": ["extension", "off", "15", "30", "60", "120"], "reader.tab_close_prompt": ["off", "on"], "reader.shortcuts": ["on", "off"], "reader.floating_menu": ["on", "off"], "reader.floating_list": ["on", "off"], "reader.bind_shortcuts": ["on", "off"], "links.claude_pages": ["browser", "app"], "header.author": ["full", "name", "off"], "freshness.placement": ["float_right", "float_left", "header"], "feedback.undo_countdown": ["when_item_moves", "always", "never"] };
 var MAPSET = { "reader.palette_map": 1, "reader.shortcut_keys": 1 };   /* settings whose value is a map */
 var RANGE = { "layout.max_width_px": [320, 4000], "layout.measure_ch": [45, 110], "layout.float_gap_px": [0, 200], "tables.min_font_px": [8, 20], "tables.filter_box_rows": [0, 100000], "feedback.undo_seconds": [0, 30] };
@@ -642,7 +652,8 @@ PB.store = {
 };
 PB.store.define("tabclose", { "default": SET["reader.tab_close"], allowed: ["extension", "off", "15", "30", "60", "120"] });
 PB.store.define("tabclose_seen", { "default": false, allowed: [true, false] });
-PB.store.define("theme", { "default": SET["reader.theme"], allowed: ["auto", "dark", "light"] });
+PB.store.define("theme", { "default": SET["reader.theme"], allowed: ["auto", "dark", "light", "orange", "neutral"] });
+PB.store.define("lines", { "default": SET["reader.lines"], allowed: ["subtle", "strong", "accent", "faint", "off"] });
 PB.store.define("detail", { "default": DETAIL0, allowed: [0, 1, 2, 3] });
 PB.store.define("railpos", { "default": "side", allowed: ["side", "top"] });
 PB.store.define("fit", { "default": SET["tables.narrow_screen"] !== "page_scroll", allowed: [true, false] });
@@ -2373,12 +2384,14 @@ function buildShell() {
       if (c.id === "method") pn.setAttribute("data-pb-method", "1");
     });
     tabMain = TABSET[0].btn; activeTab = TABSET[0].id;
+    var claimed = 0;
     nodes.forEach(function (x) {
       if (!keep(x)) return;
       var id = x.nodeType === 1 ? x.getAttribute("data-pb-tab") : null;
-      if (id && panels[id]) panels[id].appendChild(x);
+      if (id && panels[id]) { panels[id].appendChild(x); claimed++; }
       else { if (id) warn("tabs: data-pb-tab=\"" + id + "\" names no declared tab, so the block stays above the tabs"); introEl.appendChild(x); }
     });
+    if (!claimed) warn("tabs: tabs are declared but no block of the page claims one, so all of it stays above the tab bar; put data-pb-tab=\"id\" on the page's top-level blocks (a single wrapper around everything is one block: take it off, or give it data-pb-tab to put the whole page in one tab)");
     TABSET.forEach(function (x) { var ph = x.panel.querySelector(".pb-print-h"), f = ph && ph.nextElementSibling && (/^H[1-6]$/.test(ph.nextElementSibling.tagName) ? ph.nextElementSibling : ph.nextElementSibling.querySelector("h1,h2,h3")); if (ph && f && f.textContent.trim().toLowerCase() === x.label.toLowerCase()) ph.setAttribute("data-pb-dup", "1"); });
     tabLog.setAttribute("aria-selected", "false"); tabLog.tabIndex = -1;
     nav.appendChild(tabLog);
@@ -2417,7 +2430,7 @@ function buildLog() {
   var L = CFG.log; if (L === false || SET["reader.log_tab"] === "off") { if (!MULTI) tabMain.textContent = CFG.tab || "Page"; return; } L = L || {}; var qa = L.qa || [], versions = L.versions || [];
   if (!MULTI) tabMain.textContent = CFG.tab || L.main || "Page";   /* 0.1.1: PB_CONFIG.tab names the first tab for what this page is */ if (qa.length) $("ah-log-n").textContent = String(qa.length);
   logPanel.append(el("h2", null, "Log"), el("p", "lead", "Every question asked on this page, what was answered and what changed, newest first, then the version history."));
-  var filt = el("input"); filt.type = "search"; filt.id = "ah-log-filter"; filt.placeholder = "Filter the log"; filt.setAttribute("aria-label", "Filter the log"); filt.style.cssText = "width:100%;max-width:none;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)";
+  var filt = el("input"); filt.type = "search"; filt.id = "ah-log-filter"; filt.placeholder = "Filter the log"; filt.setAttribute("aria-label", "Filter the log"); filt.style.cssText = "width:100%;max-width:none;padding:7px 10px;border:1px solid var(--ctl);border-radius:6px;background:var(--surface);color:var(--fg)";
   var qaList = el("ol", "qa"); qaList.id = "ah-log-qa";
   var tbl = el("table"); tbl.id = "ah-log-versions"; tbl.setAttribute("data-pb-key", "log-versions"); var th = el("thead"), tr = el("tr"); ["Version", "When", "What changed"].forEach(function (h) { var c = el("th", null, h); c.scope = "col"; tr.append(c); }); th.append(tr); var tb = el("tbody"); tbl.append(th, tb);
   versions.forEach(function (v) { var r = el("tr"); ["version", "when", "changed"].forEach(function (k) { r.append(el("td", null, v[k] == null ? "" : String(v[k]))); }); tb.append(r); });
@@ -2436,6 +2449,7 @@ function buildLog() {
 
 /* ---------- theme, detail, header status ---------- */
 function applyTheme(x) { if (x === "auto") root.removeAttribute("data-ptheme"); else root.setAttribute("data-ptheme", x); }
+function applyLines(x) { if (x === "subtle") root.removeAttribute("data-plines"); else root.setAttribute("data-plines", x); }
 function setLvl(n, save) {
   n = Math.max(0, Math.min(3, n | 0)); currentLvl = n; d.body.setAttribute("data-lvl", String(n)); var range = $("ah-lvl"); if (range) range.value = String(n);
   qsa("[data-lvl]", $("ah-rail")).forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lvl")) === String(n) ? "true" : "false"); });
@@ -2579,7 +2593,8 @@ window.addEventListener("afterprint", function () { printOpened.splice(0).forEac
 
 /* ---------- built-in options and shortcuts ---------- */
 function registerOptions() {
-  PB.options.add({ name: "theme", label: "Theme", type: "select", allowed: ["auto", "dark", "light"], labels: ["Auto (follow the browser)", "Dark", "Light"], "default": SET["reader.theme"], section: "Appearance", onChange: applyTheme });
+  PB.options.add({ name: "theme", label: "Theme", type: "select", allowed: ["auto", "dark", "light", "orange", "neutral"], labels: ["Auto (follow the browser)", "Dark", "Light", "Orange (white text on burnt orange)", "Neutral (no account colour)"], "default": SET["reader.theme"], section: "Appearance", onChange: applyTheme });
+  PB.options.add({ name: "lines", label: "Lines", type: "select", allowed: ["subtle", "strong", "accent", "faint", "off"], labels: ["Subtle", "Strong", "Accent colour", "Faint (quieter than Subtle)", "Off (boxes without edges)"], "default": SET["reader.lines"], section: "Appearance", onChange: applyLines });
   if (CFG.detail !== false) PB.options.add({ name: "detail", label: "Level of detail", type: "select", allowed: [0, 1, 2, 3], labels: ["Zero", "Concise", "Verbose", "Exhaustive"], "default": DETAIL0, section: "Appearance", onChange: function (v) { if (v !== currentLvl) setLvl(v, false); } });
   PB.options.add({ name: "railpos", label: "Detail rail position", type: "select", allowed: ["side", "top"], labels: ["Side", "Pinned to the top"], "default": "side", section: "Appearance", onChange: function (v) { root.setAttribute("data-railpos", v); if (shell) applyBand(); var p = $("ah-pin"); if (p) { p.textContent = v === "top" ? "Pin to side" : "Pin to top"; p.setAttribute("aria-pressed", v === "top" ? "true" : "false"); } } });
   PB.options.add({ name: "fit", label: "Fit tables to the width", type: "toggle", "default": SET["tables.narrow_screen"] !== "page_scroll", section: "Appearance", onChange: function (v) { d.body.setAttribute("data-fit", v ? "on" : "off"); TABLES.forEach(function (T) { T.noFit = false; }); fitAll(); layoutPass(); } });
@@ -2637,14 +2652,14 @@ function sendKey() {   /* Ctrl+Enter in the comment box or in the answer box of 
   return false;
 }
 function cycleWidth() { var order = ["wide", "fill", "reading"], nx = order[(order.indexOf(pageWidthMode()) + 1) % 3]; PB.store.set("width", nx); applyAttrs(); if (FITLIVE) { fitAll(); layoutPass(); } PB.toast("Page width: " + { wide: "Wide", fill: "Fill", reading: "Reading column" }[nx]); return true; }
-function cycleTheme() { var order = ["auto", "dark", "light"], nx = order[(order.indexOf(PB.store.get("theme")) + 1) % 3]; PB.store.set("theme", nx); PB.toast("Theme: " + { auto: "Auto", dark: "Dark", light: "Light" }[nx]); return true; }
+function cycleTheme() { var order = ["auto", "dark", "light", "orange", "neutral"], nx = order[(order.indexOf(PB.store.get("theme")) + 1) % order.length]; PB.store.set("theme", nx); PB.toast("Theme: " + { auto: "Auto", dark: "Dark", light: "Light", orange: "Orange", neutral: "Neutral" }[nx]); return true; }
 function tableAt() { var a = d.activeElement, tb = a && a.closest ? a.closest("table.pb-table") : null; if (!tb && ptr.t && ptr.t.closest) tb = ptr.t.closest("table.pb-table"); return tb && tb._pbT ? tb._pbT : null; }   /* the table with focus, else the one under the pointer */
 function csvKey() { var T = tableAt(); if (!T) return false; PB.copy(PB.csv(T.el), T.csvBtn || null, T.bar); return true; }
 function restoreKey() { var T = tableAt(); if (!T || !COLTOOLS()) return false; if (T.hiddenCount) { restoreCols(T); PB.toast("Hidden columns restored"); } else PB.toast("No hidden columns in this table"); return true; }
 function registerKeys() {
   PB.keys.add("?", "Show or hide this list of shortcuts", function () { PB.shortcuts.toggle(); }, { id: "shortcuts", order: 10 });
   PB.keys.add("o", "Open the options", function () { PB.options.open(); }, { id: "options", order: 20 });
-  PB.keys.add("t", "Change the theme: Auto, Dark, Light", cycleTheme, { id: "theme", order: 30 });
+  PB.keys.add("t", "Change the theme: Auto, Dark, Light, Orange, Neutral", cycleTheme, { id: "theme", order: 30 });
   PB.keys.add("w", "Change the page width: Wide, Fill, Reading", cycleWidth, { id: "page-width", order: 31 });
   PB.keys.add("1", "Go to tab 1", tabN(1), { id: "tab-1", order: 62, when: function () { return MULTI && visTabs().length >= 1; } });
   for (var n = 2; n <= 9; n++) (function (n) { PB.keys.add(String(n), "Go to tab " + n, tabN(n), { id: "tab-" + n, order: 62 + n - 1, when: function () { return MULTI && visTabs().length >= n; } }); })(n);
@@ -2664,19 +2679,33 @@ function registerKeys() {
   keysChanged();
 }
 
-/* ---------- links to other pages (0.3.0): the policy of parley 2.22 ---------- */
-/* A link to another Claude page opens in a browser tab by default. Chrome 139 and later hands a new-tab navigation to an installed Claude app unless the link keeps its opener, so for a Claude page rel is "opener" when the reader's choice (option "links", page default links.claude_pages) is "browser" and "noopener" when it is "app"; any other web link is always "noopener noreferrer". A Claude page is https with the host claude.ai or a subdomain of it. The attributes are set at click time on the clicked link (no preventDefault, no window.open), in the capture phase, so every link is covered, including links the page adds later and links under a handler that stops the click. Empty hrefs, #fragments and anything that is not http or https are left alone. */
+/* ---------- links to other pages (0.3.0): the policy of parley 2.22; 0.5.1: every way a link is opened ---------- */
+/* A link to another Claude page opens in a browser tab by default. Chrome 139 and later hands a new-tab navigation to an installed Claude app unless the link keeps its opener, so for a Claude page rel is "opener" when the reader's choice (option "links", page default links.claude_pages) is "browser" and "noopener" when it is "app"; any other web link is always "noopener noreferrer". A Claude page is https with the host claude.ai or a subdomain of it. Empty hrefs, #fragments and anything that is not http or https are left alone. Only attributes are set (no preventDefault, no window.open).
+   0.5.1 (a reader reported that a link opened in the Claude app instead of the browser): 0.3.0 set them in a click listener, and a middle click (Chrome fires auxclick, not click) and a right-click "Open link in new tab" (contextmenu only) were missed. Now every link is set at load, the link under the pointer or focus is set again at pointerdown, mousedown, auxclick, click, contextmenu, focusin and keydown Enter (capture phase, so links the page adds later and links under a handler that stops the click are covered), and every link is set again when the reader changes the choice. The same function, with the same values, as the parley header's 2.14. A tab that Chrome itself opens from its own menu may carry no opener whatever the link says; then only the reader's Chrome setting for the installed Claude app decides.
+   0.5.2 (the shape of parley 2.43): 0.5.1 set a link drawn after load only when it was pressed or focused; now a MutationObserver sets a link the moment it is added, or its address changes, so a link nobody has touched already carries its target and rel. */
 function initLinks() {
-  d.addEventListener("click", function (ev) {
+  function linkFix(a) {
     try {
-      var t = ev.target, a = t && t.closest ? t.closest("a[href]") : null; if (!a) return;
+      if (!a || !a.getAttribute) return;
       var href = String(a.getAttribute("href") || "").trim(); if (!href || href.charAt(0) === "#") return;
       var u = new URL(href, location.href); if (u.protocol !== "https:" && u.protocol !== "http:") return;
       var h = u.hostname.toLowerCase(), claude = u.protocol === "https:" && (h === "claude.ai" || /\.claude\.ai$/.test(h));
       a.setAttribute("target", "_blank");
       a.setAttribute("rel", claude ? (PB.store.get("links") === "app" ? "noopener" : "opener") : "noopener noreferrer");
     } catch (e) {}
-  }, true);
+  }
+  function linkEv(ev) { if (ev.type === "keydown" && ev.key !== "Enter") return; var t = ev.target; linkFix(t && t.closest ? t.closest("a[href]") : null); }
+  ["pointerdown", "mousedown", "auxclick", "click", "contextmenu", "focusin", "keydown"].forEach(function (n) { d.addEventListener(n, linkEv, true); });
+  function linkAll() { var l = d.querySelectorAll("a[href]"); for (var i = 0; i < l.length; i++) linkFix(l[i]); }
+  PB.store.onChange(function (n) { if (n === "links") linkAll(); });
+  linkAll();
+  /* 0.5.2 (the shape of parley 2.43): a link drawn after load, or whose address changes, is set the moment it appears */
+  try {
+    new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) { var m = ms[i]; if (m.type === "attributes") { linkFix(m.target); continue; }
+      for (var j = 0; j < m.addedNodes.length; j++) { var n = m.addedNodes[j]; if (n.nodeType !== 1) continue; if (n.matches && n.matches("a[href]")) linkFix(n);
+        if (n.querySelectorAll) { var l = n.querySelectorAll("a[href]"); for (var k = 0; k < l.length; k++) linkFix(l[k]); } } } })
+      .observe(d.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+  } catch (e) {}
 }
 
 /* ---------- 0.4.5: the tab that closes itself. This page only SAYS how long a tab may sit idle; a browser extension (the tab-closer) closes it. The signal is window.top.postMessage({ type: "pb-tab-close", v: 1, idleMin: N }, "*"), sent on load when the reader has chosen something and again on every change, idleMin 0 when the reader turns it off (0 is how the extension learns "off" for this tab); data-pb-close-idle="N" on the html element is the fallback, removed when off. "extension" (the default) sends nothing and the extension keeps its own setting. The extension answers the sending frame with { type: "pb-tab-close-ack", v: 1, present: true, idleMin }; with no answer within 1 second one plain line says nothing will close the tab. The choice is the reader's own, in this browser only (pb.<key>.tabclose). ---------- */

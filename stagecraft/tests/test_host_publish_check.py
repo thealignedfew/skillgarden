@@ -57,6 +57,10 @@ check("a page whose comments cannot be read is refused with the reason", rc == 1
 
 rc, out, after = run("<html><body><script>window.claude.use('db');</script></body></html>")
 check("an unguarded window.claude call is a warning, not a refusal", rc == 0 and any(l.startswith("warning:") and "window.claude" in l for l in out), (rc, out))
+rc, out, after = run("<html>\n<body>\n<script>\nvar a = 1;\nwindow.claude.use('db');\n</script></body></html>")
+check("the unguarded call is named by its line and call (0.5.1)", any("line 5: window.claude.use" in l for l in out), (rc, out))
+rc, out, after = run("<html><body>\n<!-- PB:SCRIPT -->\n<script>\nvar caps = { present: !!(window.claude && typeof window.claude.use === 'function') };\nasync function use(n) { return caps.present ? await window.claude.use(n) : null; }\n</script></body></html>")
+check("the Stagecraft include's own script is not counted (0.5.1)", rc == 0 and not any("window.claude" in l for l in out), (rc, out))
 rc, out, after = run("<html><body><script>if (window.claude && window.claude.use) { window.claude.use('db'); }</script></body></html>")
 check("a guarded window.claude call draws no warning", rc == 0 and not any("window.claude" in l for l in out), (rc, out))
 

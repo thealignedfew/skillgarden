@@ -6,7 +6,7 @@ description: Build, lay out and publish an artifact page that fits its reader. U
 
 # Stagecraft
 
-Version 0.4.6. A page built with stagecraft behaves like a small app: it fits the window it is opened in, its tables can be sorted, filtered and rearranged, it remembers how its reader set it up, and it can ask its reader a question and carry the answer back to the session that made it.
+Version 0.5.2. A page built with stagecraft behaves like a small app: it fits the window it is opened in, its tables can be sorted, filtered and rearranged, it remembers how its reader set it up, and it can ask its reader a question and carry the answer back to the session that made it.
 
 Stagecraft has two halves, and the split matters.
 
@@ -19,7 +19,7 @@ Stagecraft has two halves, and the split matters.
 
 - `/stagecraft new <what the page is for>`: build a page for that purpose. Read the settings first ("Before you build"), then follow "Building a page".
 - `/stagecraft check <page file>`: run the publish check on that file without publishing it. Give `hooks/stagecraft_gate.py` one JSON object on standard input, `{"tool_name": "Artifact", "tool_input": {"file_path": "<the page file>"}}`, and report in plain words what it printed: nothing means the page passes; a reminder names what is missing; a refusal names the mark and the fix.
-- `/stagecraft apply <page file>`: add the stagecraft parts to a page that already exists: `python scripts/inject_stagecraft.py <page file> --seat <author> --session <session id> --key <page-key>`. It is safe to run twice, and it replaces an older parley header (step 2 of "Building a page"). Then check the layout at three widths, as step 5 of "Building a page" says.
+- `/stagecraft apply <page file>`: add the stagecraft parts to a page that already exists: `python scripts/inject_stagecraft.py <page file> --seat <author> --session <session id> --key <page-key>`. It is safe to run twice, and it replaces an older parley header (step 2 of "Building a page"): it takes out only that header's own rules and code, keeps the page's own CSS and script when they share a block with it, says what it removed and kept, and refuses, changing nothing, when it cannot tell the two apart (a page's own code that uses `AH`, or a block that mixes the header's rules and other rules inside one @media). Since 0.5.2 it chooses its places only in the page's real markup (never inside a script, a style, a comment, a textarea, an iframe or a template, so a `<body>` that sits inside a JavaScript string is no body; a page with no body tag of its own gets the block after its `</head>`, or after its leading title, meta, link and style tags), and before it writes anything it checks that every other script of the page, and the content of every template, textarea and iframe, is byte for byte what it was; if not, or if a script, style, comment or template never closes, it writes nothing and says why. Then check the layout at three widths, as step 5 of "Building a page" says.
 - `/stagecraft settings`: show the person's settings (`python scripts/options.py show`) and change one when they say so (`python scripts/options.py set <id> <value>`), telling them in one line how to undo it.
 
 ## Before you build: read the settings
@@ -143,4 +143,4 @@ The source of a page is readable by everyone the page is shared with, so a kit o
 | `assets/demo-page.html` | Every feature on made-up data, with a self-test and a filled Method tab | To see a part working |
 | `scripts/served_scrub.py` | Takes comments that name the owner out of a page's source | Before publishing a page built from a kit or template that keeps history in comments |
 
-The five checks in `tests/` (palette contrast, script syntax, smoke test, scrub test, host publish check test) and the specification of the include file's floating parts, its reader-side behaviour and the test status of this release are in `references/include-spec.md`. Read it only when you change the include file or the scripts.
+The seven checks in `tests/` (palette contrast, script syntax, smoke test, scrub test, host publish check test, older-header test, placement test) and the specification of the include file's floating parts, its reader-side behaviour and the test status of this release are in `references/include-spec.md`. Read it only when you change the include file or the scripts.
