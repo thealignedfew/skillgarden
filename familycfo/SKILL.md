@@ -1,6 +1,6 @@
 ---
 name: familycfo
-description: Set up and maintain familycfo, a one-page household money ledger built from a Tiller-style transactions export. Use when someone wants to see where their household's money goes from bank and card data, build a family budget page or dashboard from a Tiller (or similar) CSV, track cost centers such as home upkeep or reimbursable work costs, follow spending for one dependent, or update an existing familycfo page with new transactions, categories, aliases or exclusions.
+description: Build and update familycfo, a one-page household money ledger from a Tiller-style transactions CSV. Use to see where a household's money goes, build a family budget page from bank and card exports, track cost centers or one dependent's spending, or add new transactions, categories, aliases or exclusions to an existing familycfo page.
 ---
 
 # familycfo
