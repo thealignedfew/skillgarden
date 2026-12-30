@@ -2,6 +2,14 @@
 
 All notable changes to headroom (called usage-mirror up to 1.0.0). The version is kept in the `SKILL.md` header, `scripts/common.py` (`VERSION`), the `user_agent` in `config.example.json` and here; the tests check that they agree.
 
+## 1.1.3
+
+- New: a page can say it is a sample. When the data holds a `sample_note` text (1 to 300 characters), `build_page.py` shows it in a notice under the page heading and writes "(made-up sample)" into the page title and "A made-up sample of the Headroom page" into the page description. Data without the key builds exactly the page it built before. The week generator sets the note, so a page built from the generated week says plainly that its numbers are made up.
+- New: `python tests/make_week_fixture.py OUTDIR --now YYYY-MM-DDTHH:MM:SSZ` fixes the clock. The same seed and the same `--now` give the same week and the same page.
+- Fix: the generator's notes now say what the code does (a compaction in about one session in eight, at a random time in the last six days), and an unused variable is gone.
+- Tests: the sample note (title, description, notice, hostile text kept inert, bad values refused, with and without node), the `--now` reader, and the generated week page carrying its sample note.
+- The meters, forecasts, charts and tables are unchanged.
+
 ## 1.1.2
 
 - New: `tests/make_week_fixture.py`, a generator for one made-up week of use (two accounts, about sixty sessions, a quiet night, a busy midweek day, a lighter weekend, typed turns, a timed self-prompt loop, messages from other sessions, three priced models, an hourly history of both plan meters with one seven-day reset), and a current meter reading, so a sample page built from the page template looks like real use. `python tests/make_week_fixture.py OUTDIR --page` writes the week and builds `OUTDIR/out/headroom.html`. The same seed gives the same week.

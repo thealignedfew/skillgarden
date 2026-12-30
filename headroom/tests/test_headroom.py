@@ -423,6 +423,7 @@ class PageTests(Base):
         self.assertTrue({m for m, _w in make_week_fixture.MODELS} <= set(rates), "every fixture model must be priced")
         page = make_week_fixture.build_page(self.tmp / "wk", info["config"], NOW)
         html = page.read_text(encoding="utf-8")
+        self.assertIn("<title>Headroom (made-up sample)</title>", html)
         self.assertEqual(html.count("</script>"), 1)
         data = json.loads((self.tmp / "wk" / "out" / "usage_data.json").read_text(encoding="utf-8"))
         self.assertGreater(len(data["sessions"]), 40)
@@ -433,6 +434,47 @@ class PageTests(Base):
         def digest(root):
             return sorted((str(p.relative_to(root)), p.read_bytes()) for p in (root / "homes").rglob("*.jsonl"))
         self.assertEqual(digest(self.tmp / "wk"), digest(self.tmp / "wk2"), "the same seed must give the same week")
+
+    def test_sample_note_marks_the_page_and_is_validated(self):
+        plain = self.build_all().read_text(encoding="utf-8")
+        self.assertIn("<title>Headroom</title>", plain)
+        self.assertNotIn("made-up sample", plain.lower().replace("sample_note", ""))
+        data_path = Path(self.cfg["output_dir"]) / "usage_data.json"
+        data = json.loads(data_path.read_text(encoding="utf-8"))
+        tpl = SKILL / "scripts" / "page_template.html"
+        def build(note):
+            data["sample_note"] = note
+            data_path.write_text(json.dumps(data), encoding="utf-8")
+            out = self.tmp / "sample.html"
+            build_page.build(tpl, data_path, None, out)
+            return out
+        page = build("Made-up sample </script><b>x")
+        html = page.read_text(encoding="utf-8")
+        self.assertIn("<title>Headroom (made-up sample)</title>", html)
+        self.assertIn("A made-up sample of the Headroom page", html)
+        self.assertEqual(html.count("</script>"), 1)            # the hostile note could not close the script
+        self.assertEqual(html.split("</head>")[0].count("<title>"), 1)   # the page head holds one title (chart code has its own)
+        for bad in ("", "   ", 5, "x" * 301):
+            with self.assertRaises(ValueError):
+                build(bad)
+        node = shutil.which("node")
+        if node:
+            page = build("Made-up sample </script><b>x")
+            r = subprocess.run([node, str(HERE / "js_smoke.js"), str(page)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("Made-up sample </script><b>x", json.loads(r.stdout)["sampleNote"])   # shown as text, not markup
+            plain_page = self.build_all()
+            r = subprocess.run([node, str(HERE / "js_smoke.js"), str(plain_page)], capture_output=True, text=True)
+            self.assertEqual(json.loads(r.stdout)["sampleNote"], "")
+
+    def test_week_fixture_now_option(self):
+        import make_week_fixture
+        t = make_week_fixture.parse_now("2026-01-15T12:00:00Z")
+        self.assertEqual(t, dt.datetime(2026, 1, 15, 12, 0, tzinfo=dt.timezone.utc))
+        self.assertEqual(make_week_fixture.parse_now("2026-01-15T12:00:00"), t)
+        self.assertEqual(make_week_fixture.parse_now("2026-01-15T07:00:00-05:00"), t)
+        with self.assertRaises(ValueError):
+            make_week_fixture.parse_now("yesterday")
 
     def test_template_placeholder_must_be_unique(self):
         bad = self.tmp / "t.html"

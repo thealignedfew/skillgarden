@@ -3,6 +3,8 @@
 The template carries exactly one placeholder:  /*__USAGE_DATA__*/null
 It is swapped for the JSON text. Every "<" in the JSON is written as \\u003c (valid inside JSON strings, and "<" can
 only occur inside strings), so a session title containing "</script" or "<!--" cannot end or confuse the inline script.
+If the data holds a "sample_note" text, the page shows it in a notice under the heading, and the title and the description say
+"made-up sample" (set by tests/make_week_fixture.py; a real page never has the key).
 The page makes no network request and loads no external file; it opens offline and can be published as a claude.ai
 Artifact as it is.
 
@@ -20,6 +22,10 @@ import common  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 PLACEHOLDER = "/*__USAGE_DATA__*/null"
+TITLE = "<title>Headroom</title>"
+SAMPLE_TITLE = "<title>Headroom (made-up sample)</title>"
+DESC = '<meta name="description" content="Headroom: your Claude plan meters, a run-out forecast, and where the tokens went, in one local page.">'
+SAMPLE_DESC = '<meta name="description" content="A made-up sample of the Headroom page: every account, session and number was generated, none of it is real use.">'
 
 
 def embed(data: dict) -> str:
@@ -44,6 +50,14 @@ def build(template: Path, data_path: Path, insights_path: Path | None, out_path:
         if not isinstance(ins, list):
             raise ValueError(f"insights file is not a list: {insights_path}")
         data["insights"] = ins
+    note = data.get("sample_note")
+    if note is not None:
+        if not isinstance(note, str) or not note.strip() or len(note) > 300:
+            raise ValueError("sample_note must be a text of 1 to 300 characters")
+        for old, new in ((TITLE, SAMPLE_TITLE), (DESC, SAMPLE_DESC)):
+            if tpl.count(old) != 1:
+                raise ValueError(f"template line not found exactly once, so it cannot be marked as a sample: {old[:40]}")
+            tpl = tpl.replace(old, new, 1)
     html = tpl.replace(PLACEHOLDER, embed(data), 1)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html, encoding="utf-8")

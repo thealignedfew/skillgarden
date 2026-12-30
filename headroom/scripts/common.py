@@ -18,7 +18,7 @@ import os
 import sys
 from pathlib import Path
 
-VERSION = "1.1.2"
+VERSION = "1.1.3"
 NAME = "headroom"
 
 LEGACY_CONFIG = Path.home() / ".config" / "usage-mirror" / "config.json"

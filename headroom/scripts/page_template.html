@@ -82,6 +82,7 @@ ul.ins li { margin: 4px 0; }
   <header>
     <h1>Headroom</h1>
     <div class="muted small" id="sub"></div>
+    <div class="notice" id="sampleNote" role="note" hidden></div>
   </header>
 
   <div class="panel">
@@ -374,6 +375,7 @@ function render() {
 }
 function init() {
   $('sub').textContent = 'Generated ' + U.generated_local + ' ' + TZ + ', ' + U.sessions.length + ' sessions across ' + U.accounts.length + (U.accounts.length === 1 ? ' account' : ' accounts');
+  if (U.sample_note) { $('sampleNote').textContent = String(U.sample_note); $('sampleNote').hidden = false; }
   $('acctChips').innerHTML = U.accounts.map((a, i) => '<button type="button" class="chip" data-i="' + i + '" aria-pressed="true"><span class="sw" style="background:' + esc(a.color) + '"></span>' + esc(a.label) + '</button>').join('');
   $('acctChips').querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
     const i = +c.getAttribute('data-i');

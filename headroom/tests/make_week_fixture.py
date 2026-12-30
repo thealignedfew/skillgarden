@@ -2,11 +2,14 @@
 
 Nothing here is real data: every number comes from a seeded random generator, so the same seed gives the same week. The week
 has two account homes, a handful of sessions per day, a quiet night, a busy midweek day, a lighter weekend, typed turns, a
-timed self-prompt loop in one account, a few messages from other sessions, one compaction a day, three models, and an hourly
+timed self-prompt loop in one account, a few messages from other sessions, a compaction in about one session in eight, three models, and an hourly
 history of both plan meters (the five-hour window resetting every five hours, the seven-day window climbing toward its reset).
 Timestamps are relative to `now`, so the windows always contain them.
 
-    python make_week_fixture.py OUTDIR [--seed N] [--page]
+    python make_week_fixture.py OUTDIR [--seed N] [--now YYYY-MM-DDTHH:MM:SSZ] [--page]
+
+The same seed and the same --now give the same week (without --now the clock is used, so the timestamps differ from run to run).
+The page it builds carries a sample note: its title, description and a notice under the heading say the numbers are made up.
 
 writes OUTDIR/homes/acct-a, OUTDIR/homes/acct-b, OUTDIR/config.json, OUTDIR/history/meters_history.jsonl; with --page it also
 runs the collector and builds OUTDIR/out/headroom.html from the page template, so the result can be looked at.
@@ -25,6 +28,7 @@ sys.path.insert(0, str(HERE))
 SKILL = HERE.parent
 from make_fixture import asst, line, user, z  # noqa: E402  (the helpers of the small fixture)
 
+SAMPLE_NOTE = "Made-up sample. Every account, session and number on this page was generated for the demo; none of it is real use."
 MODELS = [("claude-sonnet-5", 0.70), ("claude-opus-5", 0.20), ("claude-haiku-4-5", 0.10)]   # all three are in rates.example.json
 PROJECTS = ["/work/proj-alpha", "/work/proj-beta", "/work/proj-gamma", "/work/proj-delta"]
 TITLES = ["Refactor the parser", "Write release notes", "Chase a flaky test", "Plan the migration", "Review the diff",
@@ -70,6 +74,14 @@ def weight(day_of_week: int, hour: int) -> float:
     return base
 
 
+def parse_now(text: str) -> dt.datetime:
+    """Read a clock time given as ISO text (a trailing Z or no zone means UTC)."""
+    t = dt.datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=dt.timezone.utc)
+    return t.astimezone(dt.timezone.utc)
+
+
 def make(out: Path, now: dt.datetime, seed: int = 7) -> dict:
     rng = random.Random(seed)
     out = Path(out)
@@ -87,7 +99,6 @@ def make(out: Path, now: dt.datetime, seed: int = 7) -> dict:
             wgt = weight(t0.weekday(), t0.hour) * share
             turns = sum(1 for _ in range(6) if rng.random() < wgt * 0.55)
             for _ in range(turns):
-                day_key = t0.strftime("%d")
                 sid = "%s-%s-%02d" % (acct, t0.strftime("%m%d"), rng.randint(1, 4))
                 if sid not in sessions:
                     proj = rng.choice(PROJECTS)
@@ -109,7 +120,7 @@ def make(out: Path, now: dt.datetime, seed: int = 7) -> dict:
                     n_msg += 1
                     lines[acct][sid].append(user("p%d" % n_msg, sid, t + dt.timedelta(minutes=5), "from another session",
                                                  origin={"kind": "peer"}))
-        # one compaction a day, in the first session of the day
+        # a compaction in about one session in eight, at a random time in the last six days
         for sid in list(lines[acct]):
             if rng.random() < 0.12:
                 n_msg += 1
@@ -191,6 +202,7 @@ def build_page(out: Path, cfg: dict, now: dt.datetime) -> Path:
     meters.append_history(cfg["history_dir"], m)
     collect.scan(cfg)
     data = collect.build(cfg, now_utc=now)
+    data["sample_note"] = SAMPLE_NOTE
     od = Path(cfg["output_dir"])
     od.mkdir(parents=True, exist_ok=True)
     (od / "usage_data.json").write_text(json.dumps(data), encoding="utf-8")
@@ -204,9 +216,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("outdir")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--now", help="fix the clock, ISO text such as YYYY-MM-DDTHH:MM:SSZ (default: the real clock)")
     ap.add_argument("--page", action="store_true")
     a = ap.parse_args()
-    now = dt.datetime.now(dt.timezone.utc)
+    now = parse_now(a.now) if a.now else dt.datetime.now(dt.timezone.utc)
     info = make(Path(a.outdir), now, a.seed)
     print("week fixture written to %s: %d messages, %d meter readings" % (a.outdir, info["messages"], info["readings"]))
     if a.page:

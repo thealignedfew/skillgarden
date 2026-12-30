@@ -60,7 +60,7 @@ try {
   console.error('script error: ' + (e && e.stack || e));
   process.exit(1);
 }
-const keys = ['sub', 'notices', 'tiles', 'meters', 'meterNote', 'daily', 'hourly', 'ins', 'models', 'sessions', 'sessNote', 'about'];
+const keys = ['sub', 'sampleNote', 'notices', 'tiles', 'meters', 'meterNote', 'daily', 'hourly', 'ins', 'models', 'sessions', 'sessNote', 'about'];
 const out = {};
 keys.forEach((k) => { out[k] = (el(k).innerHTML || '') + (el(k).textContent || ''); });
 console.log(JSON.stringify(out));
