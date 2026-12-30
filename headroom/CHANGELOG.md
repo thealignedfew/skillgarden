@@ -2,6 +2,12 @@
 
 All notable changes to headroom (called usage-mirror up to 1.0.0). The version is kept in the `SKILL.md` header, `scripts/common.py` (`VERSION`), the `user_agent` in `config.example.json` and here; the tests check that they agree.
 
+## 1.1.2
+
+- New: `tests/make_week_fixture.py`, a generator for one made-up week of use (two accounts, about sixty sessions, a quiet night, a busy midweek day, a lighter weekend, typed turns, a timed self-prompt loop, messages from other sessions, three priced models, an hourly history of both plan meters with one seven-day reset), and a current meter reading, so a sample page built from the page template looks like real use. `python tests/make_week_fixture.py OUTDIR --page` writes the week and builds `OUTDIR/out/headroom.html`. The same seed gives the same week.
+- Tests: the muted grey is now also checked on a hovered table row, in both themes (the hover tint blended over the panel colour, where table rows sit: 4.81 to 1 in the light theme, 4.90 in the dark); and the week fixture is checked to build a full page with meter readings, priced models only, and identical output for the same seed.
+- Nothing in the page, the scripts or the settings changes.
+
 ## 1.1.1
 
 - Page: the muted grey (`--ink-3`) in the light theme is darker, from `#6B7483` to `#636C7B`. The old value gave 4.36 to 1 on the page background, under the 4.5 to 1 that small text needs; the new one gives 4.9 to 1 on the page background, 5.3 to 1 on white panels and 4.56 to 1 on the table-row tint. The dark theme was already above 5.6 to 1 and is unchanged.

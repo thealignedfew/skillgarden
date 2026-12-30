@@ -402,6 +402,37 @@ class PageTests(Base):
         for bg in (var(dark, "bg"), var(dark, "surface"), var(dark, "line-2")):
             self.assertGreaterEqual(ratio(var(dark, "ink-3"), bg), 4.5, "dark --ink-3 on " + bg)
         self.assertRegex(tpl, r'<meta name="description" content="[^"]{20,160}">')
+        # a hovered table row sits on the panel (the surface colour; no table is ever drawn straight on the page background),
+        # so the muted grey must hold on the hover tint blended over the surface, in both themes
+        def blend(block, base):
+            r, g, b, a = re.search(r"--hover:\s*rgba\((\d+),\s*(\d+),\s*(\d+),\s*([0-9.]+)\)", block).groups()
+            base = base.lstrip("#")
+            bc = [int(base[i:i + 2], 16) for i in (0, 2, 4)]
+            mix = [round(float(a) * int(c) + (1 - float(a)) * bv) for c, bv in zip((r, g, b), bc)]
+            return "#%02X%02X%02X" % tuple(mix)
+        for block, name in ((root, "light"), (dark, "dark")):
+            base = var(block, "surface")
+            self.assertGreaterEqual(ratio(var(block, "ink-3"), blend(block, base)), 4.5, name + " --ink-3 on a hovered row over " + base)
+
+    def test_week_fixture_builds_a_full_page_and_is_repeatable(self):
+        import make_week_fixture
+        info = make_week_fixture.make(self.tmp / "wk", NOW, seed=7)
+        self.assertGreater(info["messages"], 1000)
+        self.assertGreater(info["readings"], 300)
+        rates = json.loads((SKILL / "rates.example.json").read_text(encoding="utf-8"))["usd_per_mtok"]
+        self.assertTrue({m for m, _w in make_week_fixture.MODELS} <= set(rates), "every fixture model must be priced")
+        page = make_week_fixture.build_page(self.tmp / "wk", info["config"], NOW)
+        html = page.read_text(encoding="utf-8")
+        self.assertEqual(html.count("</script>"), 1)
+        data = json.loads((self.tmp / "wk" / "out" / "usage_data.json").read_text(encoding="utf-8"))
+        self.assertGreater(len(data["sessions"]), 40)
+        self.assertEqual(sorted(data["meters"]), ["acct-a", "acct-b"])
+        self.assertTrue(all(m["reading"].get("five_hour") and m["reading"].get("seven_day") and len(m["history"]) > 100 for m in data["meters"].values()), "each account carries a meter reading")
+        self.assertFalse(data["unpriced_models"])
+        make_week_fixture.make(self.tmp / "wk2", NOW, seed=7)
+        def digest(root):
+            return sorted((str(p.relative_to(root)), p.read_bytes()) for p in (root / "homes").rglob("*.jsonl"))
+        self.assertEqual(digest(self.tmp / "wk"), digest(self.tmp / "wk2"), "the same seed must give the same week")
 
     def test_template_placeholder_must_be_unique(self):
         bad = self.tmp / "t.html"

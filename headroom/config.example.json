@@ -12,5 +12,5 @@
   "scan_days": 60,
   "live_meters": true,
   "live_reuse_seconds": 300,
-  "user_agent": "headroom/1.1.1"
+  "user_agent": "headroom/1.1.2"
 }

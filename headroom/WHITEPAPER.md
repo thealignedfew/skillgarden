@@ -1,6 +1,6 @@
 # Headroom: how it works, what it cannot see, what is open
 
-Version 1.1.1. Headroom was called usage-mirror up to 1.0.0. This document is written for an agent that has no context. Read it once, top to bottom, before you deploy the skill or answer a question about it. Section 12 is a list of things worth telling the user.
+Version 1.1.2. Headroom was called usage-mirror up to 1.0.0. This document is written for an agent that has no context. Read it once, top to bottom, before you deploy the skill or answer a question about it. Section 12 is a list of things worth telling the user.
 
 ## 1. The problem
 
