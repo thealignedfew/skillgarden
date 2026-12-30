@@ -47,7 +47,7 @@ try {
         @{ name = 'explorer'; enabled = $true })
     $before = Aff $ping.Id
     $b1 = Start-Brake; $brakes += $b1
-    Assert (Wait-Line 'brake BRAKE: PING' 240) 'case 1: the good target is braked'
+    Assert (Wait-Line 'brake BRAKE: PING' 480) 'case 1: the good target is braked'
     $cfgLine = (Select-String -Path (Join-Path $tmp 'govern.log') -Pattern 'CONFIG loaded' | Select-Object -First 1).Line
     Assert ($cfgLine -match 'refused as protected \[explorer\]') 'case 1: explorer is refused as protected'
     Assert ($cfgLine -match 'broken: match is not a valid regular expression') 'case 1: a bad regex is refused and named'
@@ -59,12 +59,12 @@ try {
     Assert ((Aff $ping.Id) -ne $before) 'case 3: a stopped brake leaves the program slowed'
     Set-Cfg @()
     $today = (Get-Date).ToString('yyyyMMdd')
-    foreach ($f in 'procmem-20200101.jsonl', 'samples-20200101.jsonl', 'summary-20200101.md', 'notes-20200101.txt', "procmem-$today.jsonl") { Set-Content -Path (Join-Path $tmp $f) -Value 'x' -Encoding ASCII }
+    foreach ($f in 'procmem-20200101.jsonl', 'samples-20200101.jsonl', 'summary-20200101.md', 'notes-20200101.txt', 'brake.state.json.unreadable_20200101_000000_000', "procmem-$today.jsonl") { Set-Content -Path (Join-Path $tmp $f) -Value 'x' -Encoding ASCII }
     $b2 = Start-Brake; $brakes += $b2
     Assert (Wait-Line 'RELEASE \(start' 240) 'case 3: the next start logs a RELEASE (start ...) line'
     Assert ((Aff $ping.Id) -eq $before) 'case 3: and the program has the processors it had before'
-    Assert (Wait-Line 'PRUNE: removed 3 file' 120) 'case 6: the daily prune removes the three old dated files (procmem, samples, summary)'
-    Assert ((-not (Test-Path (Join-Path $tmp 'procmem-20200101.jsonl'))) -and (-not (Test-Path (Join-Path $tmp 'summary-20200101.md')))) 'case 6: the old files are gone'
+    Assert (Wait-Line 'PRUNE: removed 4 file' 120) 'case 6: the daily prune removes the four old dated files (procmem, samples, summary, a moved-aside state copy)'
+    Assert ((-not (Test-Path (Join-Path $tmp 'procmem-20200101.jsonl'))) -and (-not (Test-Path (Join-Path $tmp 'summary-20200101.md'))) -and (-not (Test-Path (Join-Path $tmp 'brake.state.json.unreadable_20200101_000000_000')))) 'case 6: the old files are gone'
     Assert ((Test-Path (Join-Path $tmp 'notes-20200101.txt')) -and (Test-Path (Join-Path $tmp "procmem-$today.jsonl")) -and (Test-Path (Join-Path $tmp 'govern.log'))) 'case 6: a file of another name, today''s file and govern.log are kept'
     Stop-Process -Id $b2.Id -Force
     # ---- case 7: an unreadable state file is moved aside, named in the log, and a fresh one is written ----

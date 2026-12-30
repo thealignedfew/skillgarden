@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.4
+
+Small follow-ups to the 0.2.3 brake, found in review. Nothing else changes.
+
+- Fix: a slowed program that left the target list while its start time could not be read was dropped from the record without a word, so it stayed slowed with no trace. The log now says `NOT RELEASED, start time unreadable` (once) and the record keeps it; if its id now belongs to another program the log says that and drops it without touching it.
+- Hardening: a moved-aside `brake.state.json.unreadable_...` copy gets a name with milliseconds and a counter, so one is never overwritten by another.
+- Housekeeping: those moved-aside copies are removed with the other dated files after `retain_days`, and the README lists them among the files made at run time.
+- Tests: `tests/brake_scratch_test.ps1` checks that an old moved-aside copy is pruned with the other dated files (still 22 checks); its first wait is longer for a busy machine.
+
 ## 0.2.3
 
 From 0.2.3 the brake deletes its own dated files (`procmem-`, `samples-` and `summary-` files) older than 14 days at its first start. To keep older files, put `"retain_days": 0` in `brake.json` before you upgrade (`0` turns the clean-up off; a larger number keeps more). Without a `brake.json`, or with no such line in it, the default of 14 applies.
@@ -9,7 +18,7 @@ Found by reading 0.2.2 as an outside implementer would. Each fix has a test.
 - Fix: a halted engine was silent. While `govern.stop` is present the engine still exits at once, and now also writes one `SKIP-HALT` line an hour to `govern.log` (kept to one an hour by `govern.halt-noted`). `govern_selfcheck.ps1` checks it.
 - Fix: the text `"false"` for `enabled` was read as true, because PowerShell treats any non-empty string as true. `enabled` and `foreground_guard` now accept only `true` or `false` (a boolean or those words); anything else keeps the safe default and says so in the log line.
 - Fix, brake: a bad `match` expression or a target with no name stopped the whole cycle before the release step, so a program slowed earlier stayed slowed. Targets are now checked when `brake.json` loads and the bad one is refused, by name, on the `CONFIG` line; target selection runs inside its own error handler and an error there releases what is slowed.
-- Brake state file: written to a temporary file and renamed over the old one; if it cannot be read it is kept under a dated name and the log names what it can; a program whose start time cannot be read is never braked or released by id. `govern_posttick.py` now reads `enabled` by the same rule as the engine.
+- Hardening, brake state file: written to a temporary file and renamed over the old one; if it cannot be read it is kept under a dated name and the log names what it can; a program whose start time cannot be read is never braked or released by id. `govern_posttick.py` now reads `enabled` by the same rule as the engine.
 - Fix, brake: a stopped or crashed brake left programs slowed, and the documented undo did the same. The brake now writes `brake.state.json` (program, start time, affinity, priority) and puts everything back at its next start; `brake.ps1 -Release` does it on demand. A program is matched by id and start time, so a reused id is never touched.
 - Fix, brake: the protected list could be walked around with a wildcard name such as `chro*`, and helpers were never checked against it. Wildcards, slashes, colons and `.exe` in a target name are refused, and a protected helper is skipped. Helper patterns are escaped.
 - New: the brake removes its own dated files (`procmem-`, `samples-`, `summary-`) older than `retain_days` (default 14, `0` keeps everything), once a day. It removes nothing else and never `govern.log`.

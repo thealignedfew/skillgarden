@@ -1,4 +1,4 @@
-"""build_dashboard.py  ramgovern 0.2.3: build the RAM dashboard page.
+"""build_dashboard.py  ramgovern 0.2.4: build the RAM dashboard page.
 
 Reads three local sources and writes one self-contained HTML page, then adds the stagecraft include file:
   sampler files   samples-YYYYMMDD.jsonl from sampler.ps1 (free RAM, commit, processor use, the busiest programs)

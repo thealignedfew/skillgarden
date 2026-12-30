@@ -1,4 +1,4 @@
-# brake.ps1  ramgovern brake (0.2.3).
+# brake.ps1  ramgovern brake (0.2.4).
 #
 # What it does. While you are at the machine (keyboard or mouse within active_window_sec), every process listed as an enabled
 # target in brake.json is slowed, never stopped: affinity to the last <threads> logical processors, BelowNormal priority,
@@ -72,6 +72,7 @@ $allMask = if ($n -ge 64) { [int64]-1 } else { ([int64]1 -shl $n) - 1 }
 function Stamp { (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz') }
 function Say($m) { try { Add-Content -Path $Log -Value ("$(Stamp) brake $m") -Encoding UTF8 } catch {} }
 $orig = @{}   # pid -> @(affinity, priority) as found before the first brake
+$warned = @{}   # pid -> true once its NOT RELEASED line has been written
 $born = @{}   # pid -> start time (file time) of the process when it was braked, so a reused pid is never mistaken for it
 $statePath = Join-Path (Split-Path $Log -Parent) 'brake.state.json'
 function Get-Born($p) { try { return [int64]$p.StartTime.ToFileTimeUtc() } catch { return [int64]0 } }
@@ -108,7 +109,8 @@ function Restore-FromFile([string]$why) {
     # an unreadable state file is moved aside under a dated name (never overwritten), and the log names what it can
     $msg = $_.Exception.Message; $readOk = $false; $maybe = @()
     try { foreach ($m in [regex]::Matches((Get-Content $statePath -Raw), '"pid"\s*:\s*(\d+)')) { $q = Get-Process -Id ([int]$m.Groups[1].Value) -ErrorAction SilentlyContinue; if ($q) { $maybe += "$($q.Name) $($q.Id)" } } } catch { }
-    $aside = "$statePath.unreadable_{0:yyyyMMdd_HHmmss}" -f (Get-Date)
+    $aside = "$statePath.unreadable_{0:yyyyMMdd_HHmmss_fff}" -f (Get-Date); $nn = 1
+    while (Test-Path $aside) { $aside = "$statePath.unreadable_{0:yyyyMMdd_HHmmss_fff}_$nn" -f (Get-Date); $nn++ }   # a name is never reused
     try { Move-Item -Path $statePath -Destination $aside -Force -ErrorAction Stop; $readOk = $true } catch { $aside = '(could not be moved, left in place)' }
     Say ("ERROR reading brake.state.json: $msg; kept as $(Split-Path $aside -Leaf); programs it may name that are running now: [" + ($maybe -join ', ') + "]. To put one back by hand, restart it, or in Task Manager set its priority to Normal and its affinity to every processor.")
   }
@@ -164,13 +166,13 @@ function SampleMem {
 }
 $lastPrune = [datetime]::MinValue
 function Prune-Old([int]$days) {
-  # Once a day: remove this tool's own dated files (procmem-, samples- and summary- files) older than retain_days days, counted
+  # Once a day: remove this tool's own dated files (procmem-, samples- and summary- files, and brake.state.json.unreadable_ copies) older than retain_days days, counted
   # from the date in the file name. Nothing else is ever deleted. retain_days 0 turns it off. govern.log is never touched (0.2.3).
   if ($days -le 0) { return }
   if ($days -lt 3) { $days = 3 }; if ($days -gt 365) { $days = 365 }
   $cut = (Get-Date).Date.AddDays(-$days); $gone = @()
   foreach ($f in @(Get-ChildItem -Path $memDir -File -ErrorAction SilentlyContinue)) {
-    if ($f.Name -match '^(?:procmem|samples)-(\d{8})\.jsonl$' -or $f.Name -match '^summary-(\d{8})\.md$') {
+    if ($f.Name -match '^(?:procmem|samples)-(\d{8})\.jsonl$' -or $f.Name -match '^summary-(\d{8})\.md$' -or $f.Name -match '^brake\.state\.json\.unreadable_(\d{8})_') {
       try { $d = [datetime]::ParseExact($Matches[1], 'yyyyMMdd', $null); if ($d -lt $cut) { Remove-Item -LiteralPath $f.FullName -Force; $gone += $f.Name } } catch { }
     }
   }
@@ -250,11 +252,27 @@ while ($true) {
         }
       }
       $tids = $targets | ForEach-Object { $_.Id }
-      foreach ($k in @($state.Keys)) { if ($tids -notcontains $k) { if ($state[$k] -eq 'braked') { $gp = Get-Process -Id $k -ErrorAction SilentlyContinue; if ($gp -and ((Get-Born $gp) -ne 0) -and ((Get-Born $gp) -eq [int64]$born[$k])) { $doneR += (Apply $gp $false $mask) } else { $orig.Remove($k); $born.Remove($k) } }; $state.Remove($k) } }
+      foreach ($k in @($state.Keys)) {
+              if ($tids -notcontains $k) {
+                if ($state[$k] -eq 'braked') {
+                  $gp = Get-Process -Id $k -ErrorAction SilentlyContinue
+                  if ($gp) {
+                    $bn = Get-Born $gp
+                    if ($bn -ne 0 -and $bn -eq [int64]$born[$k]) { $doneR += (Apply $gp $false $mask) }
+                    elseif ($bn -eq 0) {
+                      # start time unreadable: the id cannot be trusted, so nothing is changed, the record is kept, and the log says so once
+                      if (-not $warned.ContainsKey($k)) { $warned[$k] = $true; Say "NOT RELEASED, start time unreadable so the id cannot be trusted: $($gp.Name) $k. Restart the program, or set its priority to Normal and its affinity to every processor by hand." }
+                    }
+                    else { $orig.Remove($k); $born.Remove($k); Say "id $k now belongs to another program ($($gp.Name)); dropped from the record, nothing changed" }
+                  } else { $orig.Remove($k); $born.Remove($k) }
+                }
+                $state.Remove($k)
+              }
+            }
       if ($doneR.Count -gt 0) { Say ("RELEASE (away, calm or target switched off): " + ($doneR -join '; ')) }
       foreach ($k in @($match.Keys)) { if (-not (Get-Process -Id $k -ErrorAction SilentlyContinue)) { $match.Remove($k) } }
       if ($doneB.Count -gt 0) { Say ("BRAKE" + $(if ($stressWhy -and ((Get-Date) - $lastStress).TotalSeconds -lt 60) { " (stress: $stressWhy)" } else { '' }) + ": " + ($doneB -join '; ')) }
-      $gone = 0; foreach ($k in @($orig.Keys)) { if (-not (Get-Process -Id $k -ErrorAction SilentlyContinue)) { $orig.Remove($k); $born.Remove($k); $gone++ } }
+      $gone = 0; foreach ($k in @($orig.Keys)) { if (-not (Get-Process -Id $k -ErrorAction SilentlyContinue)) { $orig.Remove($k); $born.Remove($k); $warned.Remove($k); $gone++ } }
       if ($doneB.Count -gt 0 -or $doneR.Count -gt 0 -or $gone -gt 0) { Save-State }
     }
   } catch { Say "ERROR $($_.Exception.Message)" }
