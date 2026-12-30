@@ -9,7 +9,7 @@
 <body>
 <!-- PB:STYLE -->
 <style>
-/* Stagecraft 0.5.2. Tokens first: one neutral palette called "default", light and dark. Every text color is at least 7:1 on --bg and --surface, every border at least 3:1 (tests/contrast_check.py computes it). The page's own colors use these tokens: --bg --surface --fg --muted --line --accent --accent-soft --ask --ask-soft --ok --warn --warn-soft. */
+/* Stagecraft 0.5.4. Tokens first: one neutral palette called "default", light and dark. Every text color is at least 7:1 on --bg and --surface, every border at least 3:1 (tests/contrast_check.py computes it). The page's own colors use these tokens: --bg --surface --fg --muted --line --accent --accent-soft --ask --ask-soft --ok --warn --warn-soft. */
 :root { --bg: #f3f6fa; --surface: #ffffff; --fg: #14181f; --muted: #444c58; --line: #67727f; --line-strong: #4c5460; --line-faint: #b3b8bf; --ctl: #67727f; --accent: #0f4a80; --accent-soft: #dcebf8; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; --shade: rgba(10, 14, 20, .45); --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; color-scheme: light; }
 :root[data-contrast="standard"] { --muted: #5a6573; --accent: #1b62a8; --ask: #b3261a; --ok: #2d6a2a; --warn: #8a5600; }
 :root { --ws-orange: #b34a00; --ws-purple: #7a3fb0; --ws-green: #2c7a2a; --ws-yellow: #8a6a00; --ws-blue: #1e6bb8; --ws-pink: #b83280; }
@@ -384,7 +384,8 @@ html[data-pb-density="compact"] .pb-card { padding: 7px 10px; }
   .pb-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #ah-panel-main h2 { font-size: 18px; }
 }
-@media (max-width: 440px) { .ah-rail input[type="range"], html[data-railpos="top"] .ah-rail input[type="range"], html[data-pb-railauto="1"] .ah-rail input[type="range"] { width: 72px; } }   /* 0.3.2: the detail slider in the header pushed the page 2 px sideways at 400 px */
+@media (max-width: 440px) { .ah-rail input[type="range"], html[data-railpos="top"] .ah-rail input[type="range"], html[data-pb-railauto="1"] .ah-rail input[type="range"] { width: 72px; } }
+@media (max-width: 520px) { .ah-rail, html[data-railpos="top"] .ah-rail, html[data-pb-railauto="1"] .ah-rail { display: flex; flex-wrap: wrap; max-width: 100%; box-sizing: border-box; } .ah-rail .lv, html[data-railpos="top"] .ah-rail .lv, html[data-pb-railauto="1"] .ah-rail .lv { display: flex; flex-wrap: wrap; width: auto; } }   /* 0.5.4: at a real phone width (360 px) the detail row (label, four buttons, slider) was wider than the window and pushed every page 19 px sideways; it now wraps */   /* 0.3.2: the detail slider in the header pushed the page 2 px sideways at 400 px */
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .pb-pend .pb-bar { animation: none; display: none; } }
 
 /* Print: open collapsed blocks (script), show every detail level, hide controls */
@@ -407,7 +408,7 @@ html[data-pb-density="compact"] .pb-card { padding: 7px 10px; }
 </style>
 <!-- /PB:STYLE -->
 <!-- PB:HEADER -->
-<div id="pb-top" data-playbook="0.5.2">
+<div id="pb-top" data-playbook="0.5.4">
   <div class="ah" id="ah" data-artifact-header="2.10" data-live="grey" role="note" aria-label="Who made this page and whether it is watched">
     <span class="ah-st"><span class="ah-dot" aria-hidden="true"></span><span id="ah-status">Author status unknown</span></span>
     <span id="ah-by">Authored by <b id="ah-seat">unknown author</b> <span class="ah-uuid" id="ah-uuid"></span></span>
@@ -456,7 +457,7 @@ html[data-pb-density="compact"] .pb-card { padding: 7px 10px; }
 
 <h1>Bakery chain weekly review</h1>
 <p class="pb-lead">An invented bakery chain with twelve stores, used to show every part of stagecraft. All names and figures are made up. Press <kbd>o</kbd> for the options, <kbd>/</kbd> to filter, <kbd>[</kbd> and <kbd>]</kbd> for the level of detail.</p>
-<p class="pb-small" id="demo-draft">Stagecraft 0.5.2: one header, one detail slider and one Pin to top button on every page (the older header of the parley skill is replaced, never added beside it), and the open list of shortcuts never covers the detail slider (the slider moves down below it, or is held at the top while the list is open when the window is too short for both). Draft 0.3.3: Options now comes before Shortcuts, the Shortcuts control (and the ? key) toggles a list of the shortcuts right under it instead of opening a panel, Options has a Bind Shortcuts entry where you change any key, there are more shortcuts (tabs, items waiting for you, review rows, theme, copy as CSV, hidden columns), and the author status counts the publish time as a first sign of life. Draft 0.3.2 added named tabs (this page is split into Stores, Review list, and Notes and numbers, with two placeholder topics, a Method tab and the Log), a short list of shortcuts that stays open beside the page, and a Method tab that says how every figure was derived and lists every typed or assumed value. Draft 0.3.1 added Shortcuts and Options that follow you down the page, text you typed and have not sent that survives a refresh, and figures that line up in the parentheses form.</p>
+<p class="pb-small" id="demo-draft">Stagecraft 0.5.4: one header, one detail slider and one Pin to top button on every page (the older header of the parley skill is replaced, never added beside it), and the open list of shortcuts never covers the detail slider (the slider moves down below it, or is held at the top while the list is open when the window is too short for both). Draft 0.3.3: Options now comes before Shortcuts, the Shortcuts control (and the ? key) toggles a list of the shortcuts right under it instead of opening a panel, Options has a Bind Shortcuts entry where you change any key, there are more shortcuts (tabs, items waiting for you, review rows, theme, copy as CSV, hidden columns), and the author status counts the publish time as a first sign of life. Draft 0.3.2 added named tabs (this page is split into Stores, Review list, and Notes and numbers, with two placeholder topics, a Method tab and the Log), a short list of shortcuts that stays open beside the page, and a Method tab that says how every figure was derived and lists every typed or assumed value. Draft 0.3.1 added Shortcuts and Options that follow you down the page, text you typed and have not sent that survives a refresh, and figures that line up in the parentheses form.</p>
 <p class="pb-small l1">Concise adds the store table notes and the review list. Verbose adds the extra explanations. Exhaustive adds the reference blocks at the bottom.</p>
 <p class="pb-small l2">Verbose: sales are the weekly point-of-sale totals; the change column compares with the week before.</p>
 
@@ -1066,6 +1067,7 @@ var PB_CONFIG = {
     var LAY = PB.layout, shellEl = $("pb-shell"), vw0 = document.documentElement.clientWidth;
     function pcw(e) { var cs = getComputedStyle(e); return e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }
     function nlines(c) { var cs = getComputedStyle(c), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.25; return (c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / lh; }
+    function textLines(c) { var r = document.createRange(); r.selectNodeContents(c); var tops = []; Array.prototype.forEach.call(r.getClientRects(), function (q) { if (q.width > 0 && !tops.some(function (t) { return Math.abs(t - q.top) < 3; })) tops.push(q.top); }); return tops.length; }   /* 0.5.3: the text itself; a cell stretched by its row (other cells wrap) is taller than its text */
     await T("settings: PB.settings is read only and holds every page setting (the page defaults, or the catalog default)", function () {
       var S = PB.settings, bad = []; if (!Object.isFrozen(S)) return "not frozen";
       var before = S["layout.density"]; try { S["layout.density"] = "compact"; } catch (e) {} if (S["layout.density"] !== before) return "writable";
@@ -1095,7 +1097,7 @@ var PB_CONFIG = {
     });
     await T("layout: with measure the same paragraph stays held to its line length, and the lint still counts it", function () {
       PB.layout.preview("layout.text_blocks", "measure"); var p = $("lay-intro"), pw = pcw(p.parentElement), w = p.getBoundingClientRect().width, R = LAY.report(); var capped = w < pw * 2 / 3;
-      var ok = !p.hasAttribute("data-pb-widened") && (capped ? p.hasAttribute("data-pb-narrow") && R.narrowCount >= 1 : true) && (capped || w >= pw - 1);
+      var ok = !p.hasAttribute("data-pb-widened") && (capped ? p.hasAttribute("data-pb-narrow") && R.narrowCount >= 1 : (!p.hasAttribute("data-pb-narrow") && w >= pw * 2 / 3 - 1 && w <= pw + 1));   /* 0.5.3: a measure cap between two thirds and all of a short column is held and not flagged; the old test wanted the full column */
       LAY.previewReset(); return ok || "w=" + w + " pw=" + pw + " narrow=" + p.hasAttribute("data-pb-narrow") + " widened=" + p.hasAttribute("data-pb-widened");
     });
     await T("layout: the lint reports no sideways page scroll, no overflowing and no clipped element, in any of the six tabs", async function () {
@@ -1125,7 +1127,7 @@ var PB_CONFIG = {
     });
     await T("tables: with one_line no body row wraps, in any tab, and a short id such as T-101 never breaks at its hyphen", async function () {
       var R = await lintAll(); await go("review"); var c = document.querySelector("#tasks tbody td"); if (!/^T-101$/.test(c.textContent.trim())) return "unexpected first cell " + c.textContent;
-      var n = nlines(c); await go("stores"); if (n > 1.6) return "T-101 breaks: " + n.toFixed(2) + " lines";
+      var n = textLines(c); await go("stores"); if (n > 1) return "T-101 breaks: " + n + " lines";
       return !R.wrappedRows.length || "wrapped: " + R.wrappedRows.slice(0, 4).join("; ");
     });
     await T("tables: the long column goes down the ladder; the cut cells carry the full text in the tooltip (numbers keep their width is checked in the fixture)", function () {
@@ -1141,11 +1143,13 @@ var PB_CONFIG = {
     await T("tables: a filter, a hidden column and a column move re-run the ladder, and a re-run changes nothing", function () {
       var st = $("stores"), P0 = PB.table.get(st), snap = function () { return Array.prototype.map.call(st.tHead.rows[0].cells, function (t) { return Math.round(t.getBoundingClientRect().width); }).join(","); };
       PB.layout.run(); var a = snap(); PB.layout.run(); var b = snap(); if (a !== b) return "not idempotent: " + a + " vs " + b;
+      var RK = { natural: 0, font: 1, taken: 2, cut: 3, wrapped: 3, "cut-floor": 4, "wrapped-floor": 4, stacked: 5 }, L0 = PB.table.ladder(st), r0 = L0 ? (RK[L0.state] || 0) : 0, t0 = L0 ? L0.tips : 0;   /* 0.5.4: the order of the ladder: font, then width taken from other columns, then cut or wrapped, then the same below the legible floor, and stacked apart. A state name outside this list fails the check, so a new state has to be added here */
       var fb = $("pb-f-stores"); fb.value = "Riverside"; fb.dispatchEvent(new Event("input", { bubbles: true })); var L1 = PB.table.ladder(st);
-      var fontSet = Array.prototype.some.call(st.querySelectorAll("tbody td"), function (c) { return c.style.fontSize; }); var okFilter = vw0 >= 1141 ? (L1.state === "natural" && !fontSet && !st.querySelector("td.pb-cut")) : L1.tips <= 1;
+      var fontSet = Array.prototype.some.call(st.querySelectorAll("tbody td"), function (c) { return c.style.fontSize; }); var known = (L0 && L0.state in RK) && (L1 && L1.state in RK), reran = known && (L0.state === "stacked" || JSON.stringify(L1) !== JSON.stringify(L0) || snap() !== a);
+      var okFilter = known && reran && RK[L1.state] <= r0 && L1.tips <= Math.max(t0, 1) && (L1.state !== "natural" || (!fontSet && !st.querySelector("td.pb-cut")));   /* 0.5.3: a filter may only relax the ladder; one long row can still need a smaller font in a column narrower than its note */
       fb.value = ""; fb.dispatchEvent(new Event("input", { bubbles: true })); var c = snap();
       P0.hide("Opened"); var hidOk = PB.table.ladder(st) !== null; P0.show("Opened"); P0.move("Store", "Status", true); var movOk = PB.table.ladder(st) !== null; PB.table.resetOrderAll();
-      return (okFilter && hidOk && movOk && c === a) || "filter=" + okFilter + " " + L1.state + " restore=" + (c === a) + " " + c + " vs " + a;
+      return (okFilter && hidOk && movOk && c === a) || "filter=" + okFilter + " known=" + known + " reran=" + reran + " " + (L1 && L1.state) + " from " + (L0 && L0.state) + " restore=" + (c === a) + " " + c + " vs " + a;
     });
     await T("tables: a rescan after a column move keeps every cell under its header and keeps the sort", async function () {
       var st = $("stores"), P0 = PB.table.get(st); PB.table.resetOrderAll(); P0.sort("Weekly sales", 1); P0.move("Store", "Status", true);
@@ -1436,13 +1440,13 @@ var PB_CONFIG = {
 </script>
 <!-- PB:SCRIPT -->
 <script>
-/* Stagecraft 0.5.2. One global, PB. One page config object, PB_CONFIG, defined by the page before this script.
+/* Stagecraft 0.5.4. One global, PB. One page config object, PB_CONFIG, defined by the page before this script.
    Everything is driven by data attributes; see BUILD_NOTES.md for the API. Plain JavaScript, no build step. */
 (function () {
 "use strict";
 var d = document, root = d.documentElement;
 var PB = window.PB = window.PB || {};
-PB.version = "0.5.2";
+PB.version = "0.5.4";
 var CFG = window.PB_CONFIG = window.PB_CONFIG || {};
 var readyResolve; PB.ready = new Promise(function (r) { readyResolve = r; });
 PB.warnings = [];
@@ -2368,7 +2372,7 @@ function fitTable(T) {
   try {
     T.cols.forEach(function (c) { c.auto = false; }); applyHidden(T);
     if (T.el.hasAttribute("data-pb-prose")) {   /* 0.3.2: sentences in cells: no ladder, no dropped columns; cards in a narrow column */
-      if (T.el.getClientRects().length) { if (availW(T) < PROSE_STACK) stackTable(T); else ladderReset(T); }
+      if (T.el.getClientRects().length) { if (availW(T) < PROSE_STACK) stackTable(T); else { ladderReset(T); if (overflows(T)) stackTable(T); } }   /* 0.5.3: a long unbreakable word (a setting name, an address) can hold a prose table a few pixels wider than its column just above the stacking width; the table then stacks instead of spilling out of its section */
       updateChip(T); return;
     }
     runLadder(T);
@@ -2378,6 +2382,7 @@ function fitTable(T) {
         var cand = T.cols.filter(function (c) { return c.priority > 0 && !c.hidden; }).sort(function (a, b) { return b.priority - a.priority || T.disp.indexOf(b) - T.disp.indexOf(a); });
         for (var i = 0; i < cand.length && overflows(T) && visibleCols(T).length > 1; i++) { cand[i].auto = true; applyHidden(T); runLadder(T); }
         if (overflows(T) && CUR["tables.rows"] === "one_line") { T.el.setAttribute("data-pb-wrap", "1"); T.lad.wrapped = true; }   /* last resort, reported by the lint */
+        if (overflows(T) && root.clientWidth <= 720) stackTable(T);   /* 0.5.4: wrapping did not fit it either (a column of buttons and a number column leave no room at 360 px); in a window of 720 px or less each row becomes a small card, so the page never scrolls sideways; a wider window keeps what it did before */
       }
     }
   } finally { T._fitting = false; }

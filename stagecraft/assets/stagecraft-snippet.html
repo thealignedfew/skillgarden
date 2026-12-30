@@ -1,4 +1,4 @@
-<!-- Stagecraft 0.5.2 (snippet). One include that turns an HTML artifact page into a small self-contained app.
+<!-- Stagecraft 0.5.4 (snippet). One include that turns an HTML artifact page into a small self-contained app.
      Three marked parts, copy all three:
        1. PB:STYLE  : one style block, first thing in the page content (the neutral palette named "default", then the components);
        2. PB:HEADER : markup, first thing in the page content (header box, detail rail, Options panel, tooltip, comment box);
@@ -16,7 +16,7 @@
      comments when publishing so rulings, answers, option mirroring and comments can work. -->
 <!-- PB:STYLE -->
 <style>
-/* Stagecraft 0.5.2. Tokens first: one neutral palette called "default", light and dark. Every text color is at least 7:1 on --bg and --surface, every border at least 3:1 (tests/contrast_check.py computes it). The page's own colors use these tokens: --bg --surface --fg --muted --line --accent --accent-soft --ask --ask-soft --ok --warn --warn-soft. */
+/* Stagecraft 0.5.4. Tokens first: one neutral palette called "default", light and dark. Every text color is at least 7:1 on --bg and --surface, every border at least 3:1 (tests/contrast_check.py computes it). The page's own colors use these tokens: --bg --surface --fg --muted --line --accent --accent-soft --ask --ask-soft --ok --warn --warn-soft. */
 :root { --bg: #f3f6fa; --surface: #ffffff; --fg: #14181f; --muted: #444c58; --line: #67727f; --line-strong: #4c5460; --line-faint: #b3b8bf; --ctl: #67727f; --accent: #0f4a80; --accent-soft: #dcebf8; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; --warn: #6e4300; --warn-soft: #fbefd5; --shade: rgba(10, 14, 20, .45); --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; color-scheme: light; }
 :root[data-contrast="standard"] { --muted: #5a6573; --accent: #1b62a8; --ask: #b3261a; --ok: #2d6a2a; --warn: #8a5600; }
 :root { --ws-orange: #b34a00; --ws-purple: #7a3fb0; --ws-green: #2c7a2a; --ws-yellow: #8a6a00; --ws-blue: #1e6bb8; --ws-pink: #b83280; }
@@ -391,7 +391,8 @@ html[data-pb-density="compact"] .pb-card { padding: 7px 10px; }
   .pb-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #ah-panel-main h2 { font-size: 18px; }
 }
-@media (max-width: 440px) { .ah-rail input[type="range"], html[data-railpos="top"] .ah-rail input[type="range"], html[data-pb-railauto="1"] .ah-rail input[type="range"] { width: 72px; } }   /* 0.3.2: the detail slider in the header pushed the page 2 px sideways at 400 px */
+@media (max-width: 440px) { .ah-rail input[type="range"], html[data-railpos="top"] .ah-rail input[type="range"], html[data-pb-railauto="1"] .ah-rail input[type="range"] { width: 72px; } }
+@media (max-width: 520px) { .ah-rail, html[data-railpos="top"] .ah-rail, html[data-pb-railauto="1"] .ah-rail { display: flex; flex-wrap: wrap; max-width: 100%; box-sizing: border-box; } .ah-rail .lv, html[data-railpos="top"] .ah-rail .lv, html[data-pb-railauto="1"] .ah-rail .lv { display: flex; flex-wrap: wrap; width: auto; } }   /* 0.5.4: at a real phone width (360 px) the detail row (label, four buttons, slider) was wider than the window and pushed every page 19 px sideways; it now wraps */   /* 0.3.2: the detail slider in the header pushed the page 2 px sideways at 400 px */
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .pb-pend .pb-bar { animation: none; display: none; } }
 
 /* Print: open collapsed blocks (script), show every detail level, hide controls */
@@ -415,7 +416,7 @@ html[data-pb-density="compact"] .pb-card { padding: 7px 10px; }
 <!-- /PB:STYLE -->
 
 <!-- PB:HEADER -->
-<div id="pb-top" data-playbook="0.5.2">
+<div id="pb-top" data-playbook="0.5.4">
   <div class="ah" id="ah" data-artifact-header="2.10" data-live="grey" role="note" aria-label="Who made this page and whether it is watched">
     <span class="ah-st"><span class="ah-dot" aria-hidden="true"></span><span id="ah-status">Author status unknown</span></span>
     <span id="ah-by">Authored by <b id="ah-seat">unknown author</b> <span class="ah-uuid" id="ah-uuid"></span></span>
@@ -464,13 +465,13 @@ html[data-pb-density="compact"] .pb-card { padding: 7px 10px; }
 
 <!-- PB:SCRIPT -->
 <script>
-/* Stagecraft 0.5.2. One global, PB. One page config object, PB_CONFIG, defined by the page before this script.
+/* Stagecraft 0.5.4. One global, PB. One page config object, PB_CONFIG, defined by the page before this script.
    Everything is driven by data attributes; see BUILD_NOTES.md for the API. Plain JavaScript, no build step. */
 (function () {
 "use strict";
 var d = document, root = d.documentElement;
 var PB = window.PB = window.PB || {};
-PB.version = "0.5.2";
+PB.version = "0.5.4";
 var CFG = window.PB_CONFIG = window.PB_CONFIG || {};
 var readyResolve; PB.ready = new Promise(function (r) { readyResolve = r; });
 PB.warnings = [];
@@ -1396,7 +1397,7 @@ function fitTable(T) {
   try {
     T.cols.forEach(function (c) { c.auto = false; }); applyHidden(T);
     if (T.el.hasAttribute("data-pb-prose")) {   /* 0.3.2: sentences in cells: no ladder, no dropped columns; cards in a narrow column */
-      if (T.el.getClientRects().length) { if (availW(T) < PROSE_STACK) stackTable(T); else ladderReset(T); }
+      if (T.el.getClientRects().length) { if (availW(T) < PROSE_STACK) stackTable(T); else { ladderReset(T); if (overflows(T)) stackTable(T); } }   /* 0.5.3: a long unbreakable word (a setting name, an address) can hold a prose table a few pixels wider than its column just above the stacking width; the table then stacks instead of spilling out of its section */
       updateChip(T); return;
     }
     runLadder(T);
@@ -1406,6 +1407,7 @@ function fitTable(T) {
         var cand = T.cols.filter(function (c) { return c.priority > 0 && !c.hidden; }).sort(function (a, b) { return b.priority - a.priority || T.disp.indexOf(b) - T.disp.indexOf(a); });
         for (var i = 0; i < cand.length && overflows(T) && visibleCols(T).length > 1; i++) { cand[i].auto = true; applyHidden(T); runLadder(T); }
         if (overflows(T) && CUR["tables.rows"] === "one_line") { T.el.setAttribute("data-pb-wrap", "1"); T.lad.wrapped = true; }   /* last resort, reported by the lint */
+        if (overflows(T) && root.clientWidth <= 720) stackTable(T);   /* 0.5.4: wrapping did not fit it either (a column of buttons and a number column leave no room at 360 px); in a window of 720 px or less each row becomes a small card, so the page never scrolls sideways; a wider window keeps what it did before */
       }
     }
   } finally { T._fitting = false; }

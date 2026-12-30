@@ -86,7 +86,7 @@ The first time you use the skill, the session looks at what it can see (how many
 
 ## Limits and honest caveats
 
-- The include file was tested in headless Chrome at three window widths, with a stand-in for the artifact viewer's capabilities. Firefox and Safari have not been tried, and a screen reader and a real touch screen have not been used.
+- The include file was tested in headless Chrome at 17 window widths from 320 to 1920 pixels (`tests/run_selftest_widths.py`), with a stand-in for the artifact viewer's capabilities. Firefox and Safari have not been tried, and a screen reader and a real touch screen have not been used.
 - The layout rules cannot see a band of wasted space beside squeezed content, and the publish check reads only a page's own style blocks and inline styles. The check in `references/layout.md` is still worth doing by eye.
 - A link to another Claude page is written so that it stays in the browser instead of opening the installed Claude app. That rests on documented browser behaviour and has not been watched working in a browser that has the app installed.
 - Column reorder and hide need a simple table (one header row, no merged cells) and have no touch gesture.

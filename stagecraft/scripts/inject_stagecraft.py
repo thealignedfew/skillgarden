@@ -6,7 +6,7 @@ after the page is written:
 
     python inject_stagecraft.py <page.html> [--out <new.html>] [--seat NAME] [--session UUID] [--account NAME]
         [--headless] [--questions URL] [--source URL] [--published "YYYY-MM-DD HH:MM"] [--period-min 50] [--key KEY] [--snippet PATH]
-        [--defaults-json FILE]
+        [--defaults-json FILE] [--upgrade]
 
 It is idempotent: a page that already carries data-playbook and an element with id pb-options is left alone (exit 0).
 The style and the header markup go first in the page content (right after <body ...> when there is one, otherwise after the
@@ -29,6 +29,10 @@ PB_CONFIG.header: a value the page already gives there wins; a value given on th
 with Stagecraft and the older header is repaired (the older header goes, nothing else changes). If the older header cannot be found
 whole (a style block, a header box, a slider and a script that holds `var AH` and nothing else but its own function) nothing is
 changed and the script exits 1 with a message that says what it found. Running it twice changes nothing the second time.
+Upgrading (0.5.4): `--upgrade` brings the Stagecraft style and script of a page that already carries them up to this skill's version, and nothing else. The
+page's header box, its PB_CONFIG, its own scripts and its content stay as they are (the new script runs on an older header; the page's author values live in PB_CONFIG.header).
+Only the style element after the PB:STYLE mark and the script element after the PB:SCRIPT mark are swapped, found in the page's real markup; the data-playbook version of the
+header is brought forward; every other script of the page is checked to be byte for byte what it was or nothing is written. Running it again changes nothing.
 Exit 0 on success or no-op, 1 on error.
 """
 import argparse
@@ -36,6 +40,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -669,6 +674,71 @@ def carry_script(fix, detail_off, have_config):
             % (jsdump(fix), "if (PB_CONFIG.detail === undefined) PB_CONFIG.detail = false;\n" if detail_off else ""))
 
 
+def upgrade_page(a, text, dest):
+    """0.5.4: swap the page's Stagecraft style element and script element for this skill's, and bring data-playbook forward. Returns the exit code.
+    text is the page read WITHOUT newline translation, so every CRLF of the page is still there; the new parts are written with the page's own line ending."""
+    H = HtmlMap(text)
+    if H.problem:
+        raise Refuse("this page cannot be read safely (%s)" % H.problem)
+    snip = io.open(a.snippet, encoding="utf-8").read()
+    new = {"style": part(snip, "STYLE").strip(), "script": part(snip, "SCRIPT").strip()}
+    crlf = text.count("\r\n")
+    eol = "\r\n" if crlf > text.count("\n") - crlf else "\n"
+    if eol != "\n":
+        new = {k_: v_.replace("\n", eol) for k_, v_ in new.items()}
+    ver = re.search(r'PB\.version\s*=\s*"([^"]+)"', snip)
+    ver = ver.group(1) if ver else ""
+    spans = {}
+    for n in ("style", "script"):
+        mk = "<!-- PB:%s -->" % n.upper()
+        found = [m for m in re.finditer(r"%s\s*(<%s\b[^>]*>.*?</%s>)" % (re.escape(mk), n, n), text, re.S) if not H.in_region(m.start())]
+        if not found:
+            raise Refuse("the page has no %s element after a PB:%s mark in its real markup, so there is nothing to upgrade" % (n, n.upper()))
+        if len(found) > 1:
+            raise Refuse("the page carries %d Stagecraft %s elements (a second include); upgrade needs exactly one, so remove the extra by hand first" % (len(found), n))
+        spans[n] = (found[0].start(1), found[0].end(1))
+    tagm = re.search(r"<div\b[^>]*\bid\s*=\s*[\"']pb-top[\"'][^>]*>", text)
+    old_ver = None
+    if tagm and not H.in_region(tagm.start()):
+        v = re.search(r'\bdata-playbook\s*=\s*(["\'])([^"\']+)\1', tagm.group(0))
+        old_ver = v.group(2) if v else None
+    if not old_ver:
+        raise Refuse("the include's header div (id pb-top with a data-playbook version) was not found in the page's real markup, so its version cannot be brought forward")
+    if new["style"] == text[spans["style"][0]:spans["style"][1]].strip() and new["script"] == text[spans["script"][0]:spans["script"][1]].strip():
+        print("unchanged: %s already carries Stagecraft %s" % (a.page, ver))
+        if a.out:
+            io.open(a.out, "w", encoding="utf-8", newline="").write(text)
+        return 0
+    old_script_start = spans["script"][0]
+    idx = [i_ for i_, e_ in enumerate(H.scripts) if e_.start() == old_script_start]
+    if len(idx) != 1:
+        raise Refuse("the page's Stagecraft script could not be matched to one script element of its real markup")
+    out = text
+    for n in ("script", "style"):   # the later span first, so the earlier one keeps its place
+        a_, b_ = spans[n]
+        out = out[:a_] + new[n] + out[b_:]
+    m = re.search(r"<div\b[^>]*\bid\s*=\s*[\"']pb-top[\"'][^>]*>", out)
+    tag = re.sub(r'(\bdata-playbook\s*=\s*)(["\'])%s\2' % re.escape(old_ver), lambda mm: '%s"%s"' % (mm.group(1), ver), m.group(0), count=1)
+    out = out[:m.start()] + tag + out[m.end():]
+    inner = new["script"][new["script"].index(">") + 1:new["script"].rindex("</script>")]
+    verify_scripts(text, out, {idx[0]: inner}, [])
+    # 0.5.4: the line endings of every byte outside the replaced parts are the page's own; prove it before writing
+    if text.count("\r\n") and out.count("\n") - out.count("\r\n") > text.count("\n") - text.count("\r\n"):
+        raise Refuse("the upgrade would add bare line feeds to a page that uses CRLF; nothing was written")
+    note = ""
+    if not a.out:
+        base = a.page + ".pre-upgrade-" + time.strftime("%Y%m%d")
+        bk, k_ = base, 1
+        while os.path.exists(bk):
+            k_ += 1
+            bk = "%s-%d" % (base, k_)
+        shutil.copyfile(a.page, bk)
+        note = "; the page before the change is saved as %s" % bk
+    io.open(dest, "w", encoding="utf-8", newline="").write(out)
+    print("upgraded: %s -> %s (Stagecraft %s -> %s; style and script replaced, nothing else changed, line endings kept)%s" % (a.page, dest, old_ver, ver, note))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Add the Stagecraft snippet to an HTML page.")
     ap.add_argument("page")
@@ -684,11 +754,17 @@ def main(argv=None):
     ap.add_argument("--period-min", type=int, default=None)
     ap.add_argument("--key", default="")
     ap.add_argument("--defaults-json", default="")
+    ap.add_argument("--upgrade", action="store_true")   # 0.5.4: bring the page's Stagecraft style and script up to this skill's version
     a = ap.parse_args(argv)
     try:
         text = io.open(a.page, encoding="utf-8").read()
         dest = a.out or a.page
         has_sc = "data-playbook" in text and re.search(r"""id\s*=\s*["']pb-options["']""", text)
+        if a.upgrade:
+            if not has_sc:
+                print("ERROR: %s carries no Stagecraft, so there is nothing to upgrade (run it without --upgrade to add it)" % a.page, file=sys.stderr)
+                return 1
+            return upgrade_page(a, io.open(a.page, encoding="utf-8", newline="").read(), dest)   # no newline translation: every CRLF of the page stays
         old = find_old_header(text)   # raises OldHeaderPartial before anything is changed
         orig, changed, old_note = text, {}, ""
         if old:

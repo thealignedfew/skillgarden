@@ -99,7 +99,7 @@ What tables are exempt from: the "text matches its container" and "fill the widt
 
 ## Check before publishing
 
-The demo page's self-test covers sideways scroll at three widths and the include file's startup warnings, not the rest. Open the page (or reason through its CSS) at about 400, 900 and 1,500 pixels wide and answer:
+A table that stacks into cards (a phone width, or a table that fits no other way) has no header row to click, so it cannot be sorted by header; the filter box still works. The demo page's self-test covers sideways scroll at the window width it runs in and the include file's startup warnings, not the rest; `tests/run_selftest_widths.py` runs it at 17 widths from 320 to 1920 pixels, including true phone widths. Open the page (or reason through its CSS) at about 400, 900 and 1,500 pixels wide and answer:
 
 1. Is any block narrower than about two thirds of its row while its neighbours above or below span the full row? Fix it by rule "Text blocks".
 2. Does anything scroll sideways, or is any text clipped at an edge or by a fixed height?
