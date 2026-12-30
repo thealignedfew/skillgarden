@@ -674,6 +674,23 @@ def carry_script(fix, detail_off, have_config):
             % (jsdump(fix), "if (PB_CONFIG.detail === undefined) PB_CONFIG.detail = false;\n" if detail_off else ""))
 
 
+def write_atomic(dest, text):
+    """0.5.4 patch 1: write the text to a temporary file in the same folder as dest, then os.replace it over dest. dest is the old bytes or the new bytes, never empty
+    or half written; if anything fails the temporary file is removed and dest is untouched."""
+    tmp = os.path.join(os.path.dirname(os.path.abspath(dest)), "." + os.path.basename(dest) + ".tmp-%d" % os.getpid())
+    try:
+        with io.open(tmp, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def upgrade_page(a, text, dest):
     """0.5.4: swap the page's Stagecraft style element and script element for this skill's, and bring data-playbook forward. Returns the exit code.
     text is the page read WITHOUT newline translation, so every CRLF of the page is still there; the new parts are written with the page's own line ending."""
@@ -697,9 +714,9 @@ def upgrade_page(a, text, dest):
         if len(found) > 1:
             raise Refuse("the page carries %d Stagecraft %s elements (a second include); upgrade needs exactly one, so remove the extra by hand first" % (len(found), n))
         spans[n] = (found[0].start(1), found[0].end(1))
-    tagm = re.search(r"<div\b[^>]*\bid\s*=\s*[\"']pb-top[\"'][^>]*>", text)
+    tagm = next((t_ for t_ in re.finditer(r"<div\b[^>]*\bid\s*=\s*[\"']pb-top[\"'][^>]*>", text) if not H.in_region(t_.start())), None)   # patch 1: a pb-top div inside a comment before the real one no longer hides it
     old_ver = None
-    if tagm and not H.in_region(tagm.start()):
+    if tagm:
         v = re.search(r'\bdata-playbook\s*=\s*(["\'])([^"\']+)\1', tagm.group(0))
         old_ver = v.group(2) if v else None
     if not old_ver:
@@ -707,26 +724,30 @@ def upgrade_page(a, text, dest):
     if new["style"] == text[spans["style"][0]:spans["style"][1]].strip() and new["script"] == text[spans["script"][0]:spans["script"][1]].strip():
         print("unchanged: %s already carries Stagecraft %s" % (a.page, ver))
         if a.out:
-            io.open(a.out, "w", encoding="utf-8", newline="").write(text)
+            write_atomic(a.out, text)
         return 0
     old_script_start = spans["script"][0]
     idx = [i_ for i_, e_ in enumerate(H.scripts) if e_.start() == old_script_start]
     if len(idx) != 1:
         raise Refuse("the page's Stagecraft script could not be matched to one script element of its real markup")
+    tag = re.sub(r'(\bdata-playbook\s*=\s*)(["\'])%s\2' % re.escape(old_ver), lambda mm: '%s"%s"' % (mm.group(1), ver), tagm.group(0), count=1)
+    edits = [(spans["script"][0], spans["script"][1], new["script"]), (spans["style"][0], spans["style"][1], new["style"]), (tagm.start(), tagm.end(), tag)]
     out = text
-    for n in ("script", "style"):   # the later span first, so the earlier one keeps its place
-        a_, b_ = spans[n]
-        out = out[:a_] + new[n] + out[b_:]
-    m = re.search(r"<div\b[^>]*\bid\s*=\s*[\"']pb-top[\"'][^>]*>", out)
-    tag = re.sub(r'(\bdata-playbook\s*=\s*)(["\'])%s\2' % re.escape(old_ver), lambda mm: '%s"%s"' % (mm.group(1), ver), m.group(0), count=1)
-    out = out[:m.start()] + tag + out[m.end():]
+    for a_, b_, r_ in sorted(edits, reverse=True):   # the later place first, so an earlier one keeps its place
+        out = out[:a_] + r_ + out[b_:]
     inner = new["script"][new["script"].index(">") + 1:new["script"].rindex("</script>")]
     verify_scripts(text, out, {idx[0]: inner}, [])
     # 0.5.4: the line endings of every byte outside the replaced parts are the page's own; prove it before writing
-    if text.count("\r\n") and out.count("\n") - out.count("\r\n") > text.count("\n") - text.count("\r\n"):
+    if eol == "\r\n" and any(v_.count("\n") != v_.count("\r\n") for v_ in new.values()):
         raise Refuse("the upgrade would add bare line feeds to a page that uses CRLF; nothing was written")
+    if out.count("\r\n") - sum(v_.count("\r\n") for v_ in new.values()) + sum(text[spans[n_][0]:spans[n_][1]].count("\r\n") for n_ in new) != text.count("\r\n"):
+        raise Refuse("the upgrade would change a line ending outside the replaced parts; nothing was written")
     note = ""
-    if not a.out:
+    in_place = (not a.out) or (os.path.exists(a.out) and os.path.samefile(a.out, a.page))   # patch 1: --out naming the page itself is an upgrade in place, so it keeps a backup too
+    if os.path.exists(dest) and not os.access(dest, os.W_OK):
+        raise Refuse("%s cannot be written (it is read-only or locked), so nothing was changed and no backup was made" % dest)
+    bk = ""
+    if in_place:
         base = a.page + ".pre-upgrade-" + time.strftime("%Y%m%d")
         bk, k_ = base, 1
         while os.path.exists(bk):
@@ -734,7 +755,19 @@ def upgrade_page(a, text, dest):
             bk = "%s-%d" % (base, k_)
         shutil.copyfile(a.page, bk)
         note = "; the page before the change is saved as %s" % bk
-    io.open(dest, "w", encoding="utf-8", newline="").write(out)
+    try:
+        write_atomic(dest, out)
+    except Exception as e_:   # patch 1: dest is untouched (the write goes to a temporary file first); the backup stays unless dest is proven byte-equal to it
+        kept = ""
+        try:
+            same = bool(bk) and os.path.exists(dest) and io.open(dest, "rb").read() == io.open(bk, "rb").read()
+        except Exception:
+            same = False
+        if same:
+            os.remove(bk)
+        elif bk:
+            kept = "; the page before the change is saved as %s" % bk
+        raise Refuse("%s could not be written (%s); it was not replaced%s" % (dest, e_, kept))
     print("upgraded: %s -> %s (Stagecraft %s -> %s; style and script replaced, nothing else changed, line endings kept)%s" % (a.page, dest, old_ver, ver, note))
     return 0
 

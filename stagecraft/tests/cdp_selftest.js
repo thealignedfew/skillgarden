@@ -1,13 +1,14 @@
 /* Runs a page's #selftest in headless Chrome at exact viewport widths using Emulation.setDeviceMetricsOverride (the headless window cannot be narrower than 500 px).
    node cdp_selftest.js <file url without hash> <mode: selftest|selftest-mock> <width> [<width> ...]   Profiles go to the folder in SC_TEMP (else the system temp folder) and are removed. */
 const { spawn } = require("child_process"), fs = require("fs"), http = require("http");
-const CHROME = process.env.SC_CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const CHROME = process.env.SC_CHROME || [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA].filter(Boolean).map((b) => require("path").join(b, "Google", "Chrome", "Application", "chrome.exe")).find((p) => fs.existsSync(p)) || "chrome";   /* SC_CHROME names the browser; else the usual install folders, else chrome on the PATH */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const getJSON = (u) => new Promise((res, rej) => http.get(u, (r) => { let d = ""; r.on("data", (c) => (d += c)); r.on("end", () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } }); }).on("error", rej));
 async function run(url, mode, width) {
   const prof = require("path").join(process.env.SC_TEMP || require("os").tmpdir(), "stagecraft_cdp_" + process.pid + "_" + width);
   fs.mkdirSync(prof, { recursive: true });
   const ch = spawn(CHROME, ["--headless=new", "--disable-gpu", "--remote-debugging-port=0", "--user-data-dir=" + prof, "--window-size=1400,1000", "about:blank"], { stdio: "ignore" });
+  ch.on("error", (e) => { console.error("could not start the browser " + CHROME + " (" + e.message + "): set SC_CHROME to the full path of Chrome or Edge"); process.exit(2); });
   try {
     let list = null, port = 0;   /* port 0: Chrome picks a free one and writes it into the profile folder */
     for (let i = 0; i < 100 && !list; i++) {

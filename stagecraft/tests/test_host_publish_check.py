@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for scripts/host_publish_check.py, on made-up names. Run: python tests/test_host_publish_check.py"""
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,7 @@ def run(page_text, terms="\\bPat\\b|Quillfeather", extra=(), raw=None, env_terms
         args += ["--terms", tf]
     r = subprocess.run(args, capture_output=True, text=True, env=env)
     after = open(p, "rb").read().decode("utf-8", "replace")
+    shutil.rmtree(d, ignore_errors=True)   # patch 1: the test leaves no folder behind
     return r.returncode, r.stdout.strip().splitlines(), after
 
 
