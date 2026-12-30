@@ -4,7 +4,7 @@
 # Asserts:
 #   1 and 2  -Mode task as a dry run, twice: each exits 0 and appends one 'task DRY:' line with the UTC offset
 #   3        -Mode task -Apply with enabled=false: still a DRY line, nothing trimmed
-#   4        govern.stop present: exits 3 and writes no line
+#   4        govern.stop present: exits 3 and writes one SKIP-HALT line an hour; the text "false" does not enable trimming
 #   5        stage 1: Code is not enabled (-ListCode says so) and the dry line carries no Code counts
 #   6        stage 2: Code is enabled and the eligible hosts are exactly Code.exe utility NodeService processes, checked against an
 #            independent query of each command line (no renderer, main, gpu, network service or crashpad ever listed)
@@ -77,8 +77,25 @@ Assert ($last -match 'task DRY: ' -and $last -match 'enabled false' -and $last -
 '{"test":true}' | Set-Content -Path (Join-Path $tmp 'govern.stop') -Encoding ASCII
 $before = Line-Count
 $r = Run-Engine @('-Mode', 'task')
-Assert ($r.code -eq 3 -and (Line-Count) -eq $before) "govern.stop present: exit 3 and no log line (exit $($r.code))"
+$last = ''; if (Test-Path $logPath) { $last = (Get-Content $logPath | Select-Object -Last 1) }
+Assert ($r.code -eq 3 -and (Line-Count) -eq ($before + 1) -and $last -match 'SKIP-HALT: govern.stop present since') "govern.stop present: exit 3 and one SKIP-HALT line (exit $($r.code))"
+$before = Line-Count
+$r = Run-Engine @('-Mode', 'task')
+Assert ($r.code -eq 3 -and (Line-Count) -eq $before) "govern.stop still present within the hour: exit 3 and no second line (exit $($r.code))"
 Remove-Item (Join-Path $tmp 'govern.stop') -Force
+Remove-Item (Join-Path $tmp 'govern.halt-noted') -Force -ErrorAction SilentlyContinue
+
+# the text "false" is read as false (not as PowerShell's True), and a value that is not true or false keeps the safe default and says so (0.2.3)
+$cfgPath = Join-Path $tmp 'govern.json'; $cfgKeep = Get-Content -Raw -Path $cfgPath
+foreach ($bad in @('"false"', '"yes"', '1')) {
+    $cfgText = $cfgKeep -replace '"enabled"\s*:\s*(true|false)', ('"enabled": ' + $bad)
+    if ($cfgText -eq $cfgKeep) { $cfgText = $cfgKeep.TrimEnd().TrimEnd('}') + ', "enabled": ' + $bad + ' }' }
+    Set-Content -Path $cfgPath -Value $cfgText -Encoding ASCII
+    $r = Run-Engine @('-Mode', 'task', '-Apply'); $last = (Get-Content $logPath | Select-Object -Last 1)
+    Assert ($last -match 'task DRY: ' -and $last -notmatch ' APPLY: ') "enabled as $bad stays DRY, nothing trimmed"
+    if ($bad -ne '"false"') { Assert ($last -match 'enabled is not true or false') "enabled as $bad says it is not true or false" }
+}
+Set-Content -Path $cfgPath -Value $cfgKeep -Encoding ASCII
 
 # ---- Code cases ----
 $codeCim = @(Get-CimInstance Win32_Process -Filter "Name='Code.exe'" | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; cl = [string]$_.CommandLine } })

@@ -18,7 +18,7 @@
 #   -IntervalSec <n>        seconds between samples, 5 to 600 (default 15)
 #
 # The ramgovern home is the folder named by the environment variable RAMGOVERN_HOME, or else the folder holding govern.json
-# (this script's folder or the one above it), or else .threadops\ramgovern under the user profile. Settings and data live there, never inside the skill folder. Files older than 14 days are left for you to clear.
+# (this script's folder or the one above it), or else .threadops\ramgovern under the user profile. Settings and data live there, never inside the skill folder. The brake removes these files after retain_days (default 14) when it is running; without the brake they are left for you to clear.
 # Windows PowerShell 5.1 safe.
 param(
     [string]$OutDir = '',

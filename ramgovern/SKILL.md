@@ -51,9 +51,9 @@ The brake is optional (0.2.0). It slows listed background programs while the use
 - `list`: show the targets in `<GOV>\brake.json` (name, the command-line match, helpers, on or off, who approved it and why) and the last ten `brake` lines of the log. If there is no `brake.json`, say the brake has no targets.
 - `suggest`: run `python <GOV>\scripts\brake_suggest.py --days 7` and show its lines. It needs the sampler's lines (`samples-*.jsonl`); if there are none, say so and point to `scripts\sampler.ps1` and `scripts\register_brake.ps1`. "suggest" means worth asking the user about; it is not an instruction.
 - `add <name>`: only with the user's yes, in their own words, for that process. Copy `assets\brake.example.json` to `brake.json` if it does not exist, then add one target: `name` (without `.exe`), a `match` that keeps the user's own copies out, `enabled` true, `approved` (their name and the date) and `why` (the evidence). The running brake logs a `CONFIG loaded` line within one interval; confirm it.
-- `off <name>`: set that target's `enabled` to false. That is the undo.
+- `off <name>`: set that target's `enabled` to false. That is the undo. To put back everything the brake has slowed (for example before removing it), stop its task and run `scripts\brake.ps1 -Release`; the brake also does this by itself at its next start.
 
-The brake refuses its protected list even if `brake.json` names one. Registering the scheduled tasks is the user's step: give them `powershell -NoProfile -ExecutionPolicy Bypass -File "<GOV>\scripts\register_brake.ps1" -DryRun` first.
+The brake refuses its protected list even if `brake.json` names one, and refuses a target whose name has wildcards, slashes, colons or `.exe`, or whose `match` is not a valid regular expression (the log names it). Registering the scheduled tasks is the user's step: give them `powershell -NoProfile -ExecutionPolicy Bypass -File "<GOV>\scripts\register_brake.ps1" -DryRun` first.
 
 ### /ramgovern drives (read-only)
 

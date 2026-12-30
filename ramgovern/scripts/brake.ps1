@@ -1,4 +1,4 @@
-# brake.ps1  ramgovern brake (0.2.1).
+# brake.ps1  ramgovern brake (0.2.3).
 #
 # What it does. While you are at the machine (keyboard or mouse within active_window_sec), every process listed as an enabled
 # target in brake.json is slowed, never stopped: affinity to the last <threads> logical processors, BelowNormal priority,
@@ -8,8 +8,10 @@
 # Safety. Never kill, suspend or trim. Names in $protected are refused even if brake.json lists them. A target's "match" (a
 # regex over the command line) narrows it, for example "/automation" for a spreadsheet started by another program, so a copy
 # you opened yourself is never touched. brake.json is re-read when it changes; a target appears only with your yes. Every
-# brake and release is one line in govern.log ("brake"). Undo: set the target's enabled to false in brake.json, or
-# unregister the scheduled task that runs this script. It ships with no targets.
+# brake and release is one line in govern.log ("brake"). Undo: set the target's enabled to false in brake.json, or stop the
+# scheduled task, run this script with -Release, then unregister the task. brake.state.json (beside govern.log) records what is
+# slowed, so a brake that was stopped or crashed puts it back at its next start. A target with a wildcard, slash, colon or .exe in
+# its name, or a match that is not a valid regular expression, is refused and named on the CONFIG line. It ships with no targets.
 #
 # Stress trigger. A target with "trigger": "stress" is braked while the machine is already struggling (free RAM under
 # stress.free_mb_below, or commit charge over stress.commit_pct_above) and for stress.hold_sec after the last struggling
@@ -19,12 +21,13 @@
 # Memory and drive sampler. Once a minute it writes one line to procmem-YYYYMMDD.jsonl beside govern.log: the twelve process
 # names holding the most RAM (working set, summed over copies, with private bytes and copy count), commit charge and limit,
 # page file use, and per physical disk the read and write MB/s, percent idle and queue, and per volume the free space.
-# Read-only. Files older than 14 days are left for you to clear.
+# Read-only. Once a day the brake removes its own procmem-, samples- and summary- files older than retain_days (brake.json,
+# default 14, 0 keeps everything); govern.log and every other file are never touched.
 #
 # Where files live: -Config and -Log default to brake.json and govern.log in the ramgovern home, which is the folder named by
 # the environment variable RAMGOVERN_HOME, or else the folder holding govern.json (this script's folder or the one above
 # it), or else .threadops\ramgovern under your user profile.
-param([string]$Config = '', [string]$Log = '')
+param([string]$Config = '', [string]$Log = '', [switch]$Release)
 function Get-RgHome {
   if ($env:RAMGOVERN_HOME) { return $env:RAMGOVERN_HOME }
   foreach ($d in @($PSScriptRoot, (Split-Path $PSScriptRoot -Parent))) { if ($d -and (Test-Path (Join-Path $d 'govern.json'))) { return $d } }
@@ -37,7 +40,8 @@ if (-not $Log) { $Log = Join-Path $rgHome 'govern.log' }
 $ErrorActionPreference = 'Continue'
 $created = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Local\RamGovernBrake', [ref]$created)
-if (-not $created) { exit 0 }
+if (-not $created -and -not $Release) { exit 0 }
+if (-not $created -and $Release) { Write-Output 'The brake is running; stop its scheduled task first or it will slow these programs again.' }
 [void]$mutex
 try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch {}
 $protected = @('claude', 'code', 'explorer', 'dwm', 'csrss', 'winlogon', 'lsass', 'services', 'svchost', 'system', 'smss', 'wininit',
@@ -68,12 +72,69 @@ $allMask = if ($n -ge 64) { [int64]-1 } else { ([int64]1 -shl $n) - 1 }
 function Stamp { (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz') }
 function Say($m) { try { Add-Content -Path $Log -Value ("$(Stamp) brake $m") -Encoding UTF8 } catch {} }
 $orig = @{}   # pid -> @(affinity, priority) as found before the first brake
+$born = @{}   # pid -> start time (file time) of the process when it was braked, so a reused pid is never mistaken for it
+$statePath = Join-Path (Split-Path $Log -Parent) 'brake.state.json'
+function Get-Born($p) { try { return [int64]$p.StartTime.ToFileTimeUtc() } catch { return [int64]0 } }
+function Save-State {
+  # what is braked right now and what each program had before, so a stopped or crashed brake can be undone (0.2.3)
+  try {
+    $rows = @(foreach ($k in @($orig.Keys)) { [ordered]@{ pid = [int]$k; start = [int64]$born[$k]; aff = [int64]$orig[$k][0]; prio = [string]$orig[$k][1] } })
+    $tmpState = "$statePath.tmp"
+    ConvertTo-Json -InputObject $rows -Compress | Set-Content -Path $tmpState -Encoding ASCII
+    Move-Item -Path $tmpState -Destination $statePath -Force   # written to a temporary file first, then renamed over the old one
+  } catch { Say "ERROR saving brake.state.json: $($_.Exception.Message)" }
+}
+function Put-Back($p, [int64]$aff, [string]$prio) {
+  try { $p.ProcessorAffinity = [IntPtr]$aff; $p.PriorityClass = $prio; $r = [RGB]::SetPrio($p.Id, 5, 2); return "$($p.Name) $($p.Id) $r" }
+  catch { return "$($p.Name) $($p.Id) failed: $($_.Exception.Message)" }
+}
+function Restore-FromFile([string]$why) {
+  # puts back every program brake.state.json records, matched by pid AND start time, then empties the file
+  $done = @(); $readOk = $true; $unsure = @()
+  try {
+    if (Test-Path $statePath) {
+      $parsed = Get-Content $statePath -Raw | ConvertFrom-Json   # Windows PowerShell hands an array back as one object: unroll it
+      foreach ($r in @($parsed)) {
+        if ($null -eq $r -or $null -eq $r.pid) { continue }
+        $gp = Get-Process -Id ([int]$r.pid) -ErrorAction SilentlyContinue
+        if ($gp) {
+          $bn = Get-Born $gp
+          if ($bn -eq 0) { $unsure += "$($gp.Name) $($gp.Id)" }
+          elseif (($bn -eq [int64]$r.start) -and ($protected -notcontains $gp.Name.ToLower())) { $done += (Put-Back $gp ([int64]$r.aff) ([string]$r.prio)) }
+        }
+      }
+    }
+  } catch {
+    # an unreadable state file is moved aside under a dated name (never overwritten), and the log names what it can
+    $msg = $_.Exception.Message; $readOk = $false; $maybe = @()
+    try { foreach ($m in [regex]::Matches((Get-Content $statePath -Raw), '"pid"\s*:\s*(\d+)')) { $q = Get-Process -Id ([int]$m.Groups[1].Value) -ErrorAction SilentlyContinue; if ($q) { $maybe += "$($q.Name) $($q.Id)" } } } catch { }
+    $aside = "$statePath.unreadable_{0:yyyyMMdd_HHmmss}" -f (Get-Date)
+    try { Move-Item -Path $statePath -Destination $aside -Force -ErrorAction Stop; $readOk = $true } catch { $aside = '(could not be moved, left in place)' }
+    Say ("ERROR reading brake.state.json: $msg; kept as $(Split-Path $aside -Leaf); programs it may name that are running now: [" + ($maybe -join ', ') + "]. To put one back by hand, restart it, or in Task Manager set its priority to Normal and its affinity to every processor.")
+  }
+  if ($readOk) { $orig.Clear(); $born.Clear(); Save-State }
+  if ($unsure.Count) { Say ("NOT RELEASED, start time unreadable so the id cannot be trusted: " + ($unsure -join ', ') + ". Restart the program, or set its priority to Normal and its affinity to every processor by hand.") }
+  if ($done.Count) { Say ("RELEASE ($why): " + ($done -join '; ')) }
+  return $done.Count
+}
+function Test-Target($t) {
+  # a target the brake will not touch is refused here and named in the CONFIG line (0.2.3)
+  $nm = [string]$t.name
+  if (-not $nm.Trim()) { return 'no name' }
+  if ($nm -notmatch '^[A-Za-z0-9 ._+()-]+$') { return 'a program name has no wildcards, slashes, colons or brackets' }
+  if ($nm -match '(?i)\.exe$') { return 'write the name without .exe' }
+  if ($t.match) { try { [void][regex]::new([string]$t.match) } catch { return 'match is not a valid regular expression' } }
+  foreach ($h in @($t.helpers)) { if ($h -and ([string]$h -notmatch '^[A-Za-z0-9 ._*+()-]+$')) { return "helper '$h' has a character a program name does not" } }
+  return ''
+}
 function Apply($p, $brake, $mask) {
   try {
-    if ($brake) { if (-not $orig.ContainsKey($p.Id)) { if ([int64]$p.ProcessorAffinity -eq $mask -and [string]$p.PriorityClass -eq 'BelowNormal') { $orig[$p.Id] = @($allMask, 'Normal') } else { $orig[$p.Id] = @([int64]$p.ProcessorAffinity, [string]$p.PriorityClass) } }
-      $p.ProcessorAffinity = [IntPtr]$mask; $p.PriorityClass = 'BelowNormal'; $r = [RGB]::SetPrio($p.Id, 1, 0) }
-    else { $o = if ($orig.ContainsKey($p.Id)) { $orig[$p.Id] } else { @($allMask, 'Normal') }
-      $p.ProcessorAffinity = [IntPtr]$o[0]; $p.PriorityClass = $o[1]; $r = [RGB]::SetPrio($p.Id, 5, 2); $orig.Remove($p.Id) }
+    if ($brake) { if ((Get-Born $p) -eq 0) { return "$($p.Name) $($p.Id) skipped: start time unreadable, left alone" }
+      if (-not $orig.ContainsKey($p.Id)) { if ([int64]$p.ProcessorAffinity -eq $mask -and [string]$p.PriorityClass -eq 'BelowNormal') { $orig[$p.Id] = @($allMask, 'Normal') } else { $orig[$p.Id] = @([int64]$p.ProcessorAffinity, [string]$p.PriorityClass) } }
+      $p.ProcessorAffinity = [IntPtr]$mask; $p.PriorityClass = 'BelowNormal'; $born[$p.Id] = Get-Born $p; $r = [RGB]::SetPrio($p.Id, 1, 0) }
+    else { if (-not $orig.ContainsKey($p.Id)) { return "$($p.Name) $($p.Id) not slowed by this script, left alone" }
+      $o = $orig[$p.Id]
+      $p.ProcessorAffinity = [IntPtr]$o[0]; $p.PriorityClass = $o[1]; $r = [RGB]::SetPrio($p.Id, 5, 2); $orig.Remove($p.Id); $born.Remove($p.Id) }
     return "$($p.Name) $($p.Id) $r"
   } catch { return "$($p.Name) $($p.Id) failed: $($_.Exception.Message)" }
 }
@@ -101,6 +162,20 @@ function SampleMem {
     Add-Content -Path (Join-Path $memDir ('procmem-' + (Get-Date).ToString('yyyyMMdd') + '.jsonl')) -Value ($rec | ConvertTo-Json -Compress -Depth 4) -Encoding UTF8
   } catch { Say "ERROR memory sample: $($_.Exception.Message)" }
 }
+$lastPrune = [datetime]::MinValue
+function Prune-Old([int]$days) {
+  # Once a day: remove this tool's own dated files (procmem-, samples- and summary- files) older than retain_days days, counted
+  # from the date in the file name. Nothing else is ever deleted. retain_days 0 turns it off. govern.log is never touched (0.2.3).
+  if ($days -le 0) { return }
+  if ($days -lt 3) { $days = 3 }; if ($days -gt 365) { $days = 365 }
+  $cut = (Get-Date).Date.AddDays(-$days); $gone = @()
+  foreach ($f in @(Get-ChildItem -Path $memDir -File -ErrorAction SilentlyContinue)) {
+    if ($f.Name -match '^(?:procmem|samples)-(\d{8})\.jsonl$' -or $f.Name -match '^summary-(\d{8})\.md$') {
+      try { $d = [datetime]::ParseExact($Matches[1], 'yyyyMMdd', $null); if ($d -lt $cut) { Remove-Item -LiteralPath $f.FullName -Force; $gone += $f.Name } } catch { }
+    }
+  }
+  if ($gone.Count) { Say ("PRUNE: removed $($gone.Count) file(s) older than $days days: " + (($gone | Select-Object -First 6) -join ', ') + $(if ($gone.Count -gt 6) { ', ...' } else { '' })) }
+}
 $lastStress = [datetime]::MinValue; $stressWhy = ''
 function StressNow($c) {
   $freeBelow = if ($c.stress -and $c.stress.free_mb_below) { [int]$c.stress.free_mb_below } else { 1000 }
@@ -116,24 +191,29 @@ function StressNow($c) {
 }
 $match = @{}   # pid -> $true when the target's command-line match applies
 $state = @{}   # pid -> 'braked' | 'normal'
+if ($Release) { $nRel = Restore-FromFile 'manual: -Release'; Write-Output "released $nRel program(s)"; exit 0 }
+[void](Restore-FromFile 'start: put back what a stopped brake left slowed')
 while ($true) {
   try {
     $mt = (Get-Item $Config -ErrorAction SilentlyContinue).LastWriteTime
     if ($mt -and $mt -ne $cfgTime) {
       $cfg = Get-Content $Config -Raw | ConvertFrom-Json; $cfgTime = $mt; $match.Clear()
-      $on = @($cfg.targets | Where-Object { $_.enabled -and ($protected -notcontains $_.name.ToLower()) } | ForEach-Object { $_.name })
-      $off = @($cfg.targets | Where-Object { $_.enabled -and ($protected -contains $_.name.ToLower()) } | ForEach-Object { $_.name })
-      Say ("CONFIG loaded: targets on [" + ($on -join ', ') + "]" + $(if ($off.Count) { "; refused as protected [" + ($off -join ', ') + "]" } else { '' }) + "; threads $($cfg.threads) of $n; away after $($cfg.active_window_sec) s")
+      $okTargets = @(); $bad = @()
+      foreach ($tt in @($cfg.targets)) { if ($null -eq $tt -or -not $tt.enabled) { continue }; $why = Test-Target $tt; if ($why) { $bad += "$($tt.name): $why" } else { $okTargets += $tt } }
+      $on = @($okTargets | Where-Object { $protected -notcontains ([string]$_.name).ToLower() } | ForEach-Object { $_.name })
+      $off = @($okTargets | Where-Object { $protected -contains ([string]$_.name).ToLower() } | ForEach-Object { $_.name })
+      Say ("CONFIG loaded: targets on [" + ($on -join ', ') + "]" + $(if ($off.Count) { "; refused as protected [" + ($off -join ', ') + "]" } else { '' }) + $(if ($bad.Count) { "; refused as invalid [" + ($bad -join ' | ') + "]" } else { '' }) + "; threads $($cfg.threads) of $n; away after $($cfg.active_window_sec) s")
     }
     if ($cfg) {
       $take = [Math]::Min([int]$cfg.threads, $n)
       $mask = $allMask -band -bnot (([int64]1 -shl ($n - $take)) - 1)
       $wantP = if ([RGB]::IdleSec() -lt [int]$cfg.active_window_sec) { 'braked' } else { 'normal' }
       $hold = if ($cfg.stress -and $cfg.stress.hold_sec) { [int]$cfg.stress.hold_sec } else { 600 }
-      if (@($cfg.targets | Where-Object { $_.enabled -and $_.trigger -eq 'stress' }).Count) { $sw = StressNow $cfg; if ($sw) { $lastStress = Get-Date; $stressWhy = $sw } }
+      if (@($okTargets | Where-Object { $_.trigger -eq 'stress' }).Count) { $sw = StressNow $cfg; if ($sw) { $lastStress = Get-Date; $stressWhy = $sw } }
       $wantS = if (((Get-Date) - $lastStress).TotalSeconds -lt $hold) { 'braked' } else { 'normal' }
       $targets = @(); $wantOf = @{}
-      foreach ($t in @($cfg.targets | Where-Object { $_.enabled -and ($protected -notcontains $_.name.ToLower()) })) {
+      try {
+      foreach ($t in @($okTargets | Where-Object { $protected -notcontains ([string]$_.name).ToLower() })) {
         $ps = @(Get-Process -Name $t.name -ErrorAction SilentlyContinue)
         if ($ps.Count -eq 0) { continue }
         $mine = @()
@@ -151,13 +231,14 @@ while ($true) {
         if ($t.helpers) {
           $ids = $mine | ForEach-Object { $_.Id }
           foreach ($hn in $t.helpers) {
-            $like = $hn -replace '\*', '%'
+            $like = ([string]$hn).Replace("'", "''").Replace('%', '[%]').Replace('_', '[_]') -replace '\*', '%'
             foreach ($h in @(Get-CimInstance Win32_Process -Filter "Name LIKE '$like'" -ErrorAction SilentlyContinue | Where-Object { $ids -contains [int]$_.ParentProcessId })) {
-              $hp = Get-Process -Id $h.ProcessId -ErrorAction SilentlyContinue; if ($hp) { $targets += $hp; $wantOf[$hp.Id] = $tw }
+              $hp = Get-Process -Id $h.ProcessId -ErrorAction SilentlyContinue; if ($hp -and ($protected -notcontains $hp.Name.ToLower())) { $targets += $hp; $wantOf[$hp.Id] = $tw }
             }
           }
         }
       }
+      } catch { Say "ERROR choosing targets, releasing what is braked: $($_.Exception.Message)"; $targets = @(); $wantOf = @{} }
       $doneB = @(); $doneR = @()
       foreach ($p in $targets) {
         $want = $wantOf[$p.Id]
@@ -169,14 +250,16 @@ while ($true) {
         }
       }
       $tids = $targets | ForEach-Object { $_.Id }
-      foreach ($k in @($state.Keys)) { if ($tids -notcontains $k) { if ($state[$k] -eq 'braked') { $gp = Get-Process -Id $k -ErrorAction SilentlyContinue; if ($gp) { $doneR += (Apply $gp $false $mask) } }; $state.Remove($k) } }
+      foreach ($k in @($state.Keys)) { if ($tids -notcontains $k) { if ($state[$k] -eq 'braked') { $gp = Get-Process -Id $k -ErrorAction SilentlyContinue; if ($gp -and ((Get-Born $gp) -ne 0) -and ((Get-Born $gp) -eq [int64]$born[$k])) { $doneR += (Apply $gp $false $mask) } else { $orig.Remove($k); $born.Remove($k) } }; $state.Remove($k) } }
       if ($doneR.Count -gt 0) { Say ("RELEASE (away, calm or target switched off): " + ($doneR -join '; ')) }
       foreach ($k in @($match.Keys)) { if (-not (Get-Process -Id $k -ErrorAction SilentlyContinue)) { $match.Remove($k) } }
       if ($doneB.Count -gt 0) { Say ("BRAKE" + $(if ($stressWhy -and ((Get-Date) - $lastStress).TotalSeconds -lt 60) { " (stress: $stressWhy)" } else { '' }) + ": " + ($doneB -join '; ')) }
-      foreach ($k in @($orig.Keys)) { if (-not (Get-Process -Id $k -ErrorAction SilentlyContinue)) { $orig.Remove($k) } }
+      $gone = 0; foreach ($k in @($orig.Keys)) { if (-not (Get-Process -Id $k -ErrorAction SilentlyContinue)) { $orig.Remove($k); $born.Remove($k); $gone++ } }
+      if ($doneB.Count -gt 0 -or $doneR.Count -gt 0 -or $gone -gt 0) { Save-State }
     }
   } catch { Say "ERROR $($_.Exception.Message)" }
   if (((Get-Date) - $lastMem).TotalSeconds -ge 55) { SampleMem; $lastMem = Get-Date }
+  if (((Get-Date) - $lastPrune).TotalHours -ge 24) { try { $rd = 14; if ($cfg -and $null -ne $cfg.retain_days) { $rd = [int]$cfg.retain_days }; Prune-Old $rd } catch { Say "ERROR prune: $($_.Exception.Message)" }; $lastPrune = Get-Date }
   $iv = if ($cfg -and $cfg.interval_sec) { [int]$cfg.interval_sec } else { 30 }
   Start-Sleep -Seconds $iv
 }

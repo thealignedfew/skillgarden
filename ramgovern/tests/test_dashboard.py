@@ -120,6 +120,25 @@ class Page(unittest.TestCase):
             self.assertNotIn(bad, self.html)
 
 
+class HostileHeader(unittest.TestCase):
+    """The page carries its settings block inside a script tag; text from the command line must not be able to close the tag (0.2.3)."""
+    def test_script_block_cannot_be_closed_or_commented_open(self):
+        with tempfile.TemporaryDirectory() as d:
+            make_home(d)
+            out = os.path.join(d, 'page.html')
+            hostile = '</script><img src=x onerror=alert(1)><!--'
+            r = run(['--samples', d, '--log', os.path.join(d, 'govern.log'), '--config', os.path.join(d, 'brake.json'),
+                     '--out', out, '--days', '2', '--stagecraft', stub_stagecraft(d), '--seat', hostile, '--account', hostile])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            with open(out, encoding='utf-8') as fh:
+                html = fh.read()
+            block = html.split('var PB_CONFIG = ', 1)[1].split('</script>', 1)[0]
+            self.assertNotIn('<', block)
+            self.assertIn('u003c/script>', block)
+            self.assertEqual(html.count('<script>'), html.count('</script>'))
+            self.assertNotIn('<img src=x', html)
+
+
 class NoStagecraft(unittest.TestCase):
     def test_stops_with_a_message_and_writes_nothing(self):
         with tempfile.TemporaryDirectory() as d:

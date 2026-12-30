@@ -17,6 +17,8 @@ import shutil
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "govern_posttick.py")
 PY = sys.executable
 fails = 0
+# the hook must return within 200 ms on a quiet machine; on a loaded one set RAMGOVERN_TEST_MAX_MS higher to test the logic
+MAX_MS = float(os.environ.get("RAMGOVERN_TEST_MAX_MS", "200"))
 tmp = tempfile.mkdtemp(prefix="posttick_test_")
 kw = os.path.join(tmp, "ticks")
 os.makedirs(kw)
@@ -44,10 +46,10 @@ def now_iso(offset_s=0):
     return (datetime.datetime.now() + datetime.timedelta(seconds=offset_s)).isoformat(timespec="seconds")
 
 
-def run(case, state, expect, gov=None, extra=None, wait_file=None):
+def run(case, state, expect, gov=None, extra=None, wait_file=None, raw_sid=None):
     global fails
-    sid = "testcase-" + case
-    if state is not None:
+    sid = raw_sid if raw_sid is not None else "testcase-" + case
+    if state is not None and raw_sid is None:
         json.dump(state, open(os.path.join(kw, sid + ".json"), "w"))
     args = [PY, "-I", HOOK, "--state-dir", kw, "--log-all", "--govern-dir", gov or DEFAULT_GOV]
     args += extra if extra is not None else ["--dry"]
@@ -56,12 +58,16 @@ def run(case, state, expect, gov=None, extra=None, wait_file=None):
     r = subprocess.run(args, input=ev, capture_output=True, text=True)
     ms = (time.perf_counter() - t0) * 1000
     lines = open(log_path, encoding="ascii", errors="replace").read().splitlines() if os.path.exists(log_path) else []
-    last = [ln for ln in lines if "session " + sid[:24] in ln][-1:] or [""]
+    key = "none" if raw_sid is not None else sid[:24]
+    last = [ln for ln in lines if "session " + key in ln][-1:] or [""]
     expects = expect if isinstance(expect, tuple) else (expect,)
-    ok = (r.returncode == 0 and r.stdout == "" and r.stderr == "" and ms < 200 and any(e in last[0] for e in expects))
+    ok = (r.returncode == 0 and r.stdout == "" and r.stderr == "" and ms < MAX_MS and any(e in last[0] for e in expects))
     note = ""
     if wait_file:
-        time.sleep(2.0)
+        for _ in range(240):     # a loaded machine can take tens of seconds to start the child; poll up to 60 s
+            if os.path.exists(wait_file):
+                break
+            time.sleep(0.25)
         present = os.path.exists(wait_file)
         ok = ok and present
         note = " child-wrote-file=%s" % present
@@ -85,6 +91,19 @@ run("already-trimmed", good, "already trimmed for this tick",
 probe = os.path.join(tmp, "probe.txt")
 run("real-detached-spawn", dict(good, last_tick=now_iso(-2)), "SPAWNED", gov=gov_dir("spawn"),
     extra=["--spawn-probe", probe], wait_file=probe)
+
+# 0.2.3: a session id that is not a plain file name is refused before any path is built, and a probe path with a quote in it
+# reaches the child as data, not as script text
+outside = os.path.join(tmp, "outside.json")
+json.dump(good, open(outside, "w"))
+run("separator-in-session-id", good, "characters a file name cannot take", raw_sid="..\outside")
+quoted = os.path.join(tmp, "probe'quote.txt")
+run("probe-path-with-quote", dict(good, last_tick=now_iso(-2)), "SPAWNED", gov=gov_dir("spawn2"),
+    extra=["--spawn-probe", quoted], wait_file=quoted)
+
+# 0.2.3: the hook reads "enabled" by the same rule as the engine: true or the text true goes on, the text yes does not
+run("enabled-as-text-true", good, ("WOULD TRIM claude pid", "no claude.exe ancestor found"), gov=gov_dir("texttrue", enabled="true"))
+run("enabled-as-text-yes", good, "enabled not true", gov=gov_dir("textyes", enabled="yes"))
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("govern_posttick_test: " + ("ALL PASSED" if fails == 0 else "%d FAILED" % fails))

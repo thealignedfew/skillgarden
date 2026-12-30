@@ -30,6 +30,7 @@
 #                      prove the child outlives the hook (used instead of trimming a session during the test)
 import sys
 import os
+import re
 import json
 import time
 import datetime
@@ -60,6 +61,15 @@ def stamp():
     now = datetime.datetime.now().astimezone()
     off = now.strftime("%z")
     return now.strftime("%Y-%m-%d %H:%M:%S") + " " + off[:3] + ":" + off[3:]
+
+
+def as_bool(v, default=False):
+    # the same rule as govern.ps1 (0.2.3): a real boolean, or the exact text true or false; anything else is the default
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, str) and v.strip().lower() in ("true", "false"):
+        return v.strip().lower() == "true"
+    return default
 
 
 def read_json(path):
@@ -144,6 +154,9 @@ def main():
     sid = ev.get("session_id") or ""
     if not sid and ev.get("transcript_path"):
         sid = os.path.splitext(os.path.basename(str(ev["transcript_path"])))[0]
+    bad_sid = bool(sid) and not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", sid)   # 0.2.3: the id becomes part of a file name
+    if bad_sid:
+        sid = ""
     short = sid[:24] if sid else "none"
 
     def done(outcome, detail=""):
@@ -153,10 +166,12 @@ def main():
 
     # settings first (cheapest), then the stop flag, then the session state
     cfg = read_json(os.path.join(GOV, "govern.json"))
-    if not isinstance(cfg, dict) or cfg.get("enabled") is not True:
+    if not isinstance(cfg, dict) or not as_bool(cfg.get("enabled")):
         return done("NOOP govern.json unreadable or enabled not true")
     if os.path.exists(os.path.join(GOV, "govern.stop")):
         return done("NOOP govern.stop present (storm halt)")
+    if bad_sid:
+        return done("NOOP session_id has characters a file name cannot take")
     if not sid:
         return done("NOOP no session_id in the hook input")
     state_dir = arg("--state-dir") or cfg.get("posttick_state_dir") or os.path.join(GOV, "ticks")
@@ -190,8 +205,10 @@ def main():
 
     engine = os.path.join(GOV, "govern.ps1")
     if PROBE:
+        # the probe path travels in the environment, never inside the script text (0.2.3)
+        os.environ["RAMGOVERN_PROBE_FILE"] = PROBE
         cmd = [POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-               "Start-Sleep -Milliseconds 800; Set-Content -Path '%s' -Value 'child outlived the hook'" % PROBE]
+               "Start-Sleep -Milliseconds 800; Set-Content -LiteralPath $env:RAMGOVERN_PROBE_FILE -Value 'child outlived the hook'"]
     else:
         cmd = [POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", engine,
                "-Mode", "self", "-TargetPid", str(pid), "-Apply"]

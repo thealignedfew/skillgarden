@@ -118,17 +118,25 @@ function Get-SentinelPagesIn {
 }
 function Sum-WS($procs) { $s = 0.0; foreach ($p in $procs) { $s += $p.WorkingSet64 }; return [math]::Round($s / 1MB) }
 
-# ---- exit at once when a storm halted the Governor ----
-if (Test-Path $stopPath) { Write-Output "govern.stop present at $stopPath; exiting without a run"; exit 3 }
-
 # ---- settings, re-read every run ----
+# A setting that should be true or false must be the JSON true or false (or the text true or false). Anything else keeps the safe
+# default and leaves a note, because PowerShell reads the text "false" as True (0.2.3).
+$boolNotes = @()
+function Get-Bool($obj, [string]$name, [bool]$default) {
+    if ($null -eq $obj -or -not $obj.PSObject.Properties[$name] -or $null -eq $obj.$name) { return $default }
+    $v = $obj.$name
+    if ($v -is [bool]) { return $v }
+    if ($v -is [string]) { $t = $v.Trim().ToLower(); if ($t -eq 'true') { return $true }; if ($t -eq 'false') { return $false } }
+    $script:boolNotes += "$name is not true or false, treated as $($default.ToString().ToLower())"
+    return $default
+}
 $cfg = $null; $cfgErr = $null
 try { $cfg = Get-Content -Raw -Path $Config -ErrorAction Stop | ConvertFrom-Json } catch { $cfgErr = $_.Exception.Message }
-$enabled = [bool](Get-Cfg $cfg 'enabled' $false)
+$enabled = Get-Bool $cfg 'enabled' $false
 $stage = [int](Get-Cfg $cfg 'stage' 1)
 $targets = @(Get-Cfg $cfg 'targets' @('claude'))
 $idleSec = [int](Limit ([int](Get-Cfg $cfg 'idle_seconds' 10)) 5 300)
-$fgGuard = [bool](Get-Cfg $cfg 'foreground_guard' $true)
+$fgGuard = Get-Bool $cfg 'foreground_guard' $true
 $recentCpu = [double](Limit ([double](Get-Cfg $cfg 'recent_cpu_seconds' 0.5)) 0 60)
 $cadence = [int](Limit ([int](Get-Cfg $cfg 'cadence_minutes' 5)) 1 60)
 $exclusions = @(Get-Cfg $cfg 'exclusions' @('Code', 'explorer', 'dwm'))
@@ -150,6 +158,21 @@ $govTz = [TimeZoneInfo]::Local
 
 function Write-Log([string]$line) { Add-Content -Path $logPath -Value $line -Encoding ASCII; Write-Output $line }
 
+# ---- exit at once when a storm halted the Governor ----
+# The exit is unchanged (code 3, nothing else runs). New in 0.2.3: a halted engine leaves one line an hour in govern.log, so a
+# quiet log is not the only sign of a halt. The hour is kept by the time of govern.halt-noted beside govern.stop.
+if (Test-Path $stopPath) {
+    try {
+        $notedPath = Join-Path $dir 'govern.halt-noted'
+        if (-not (Test-Path $notedPath) -or ((Get-Date) - (Get-Item $notedPath).LastWriteTime).TotalMinutes -ge 60) {
+            $since = ''; try { $since = Get-Stamp ((Get-Item $stopPath).LastWriteTimeUtc) } catch { }
+            Write-Log "$(Get-Stamp) task SKIP-HALT: govern.stop present since $since; no run is made until you read it and delete it"
+            Set-Content -Path $notedPath -Value 'noted' -Encoding ASCII
+        }
+    } catch { }
+    Write-Output "govern.stop present at $stopPath; exiting without a run"; exit 3
+}
+
 # Stage 1 reaches claude only. Stage 2 adds Code, and only the kinds listed in $codeKinds below. -IncludeCode switches that
 # on for one hand run (gate tests) without touching govern.json.
 $allowedByStage = @('claude')
@@ -160,7 +183,7 @@ $names = @($targetsEff | Where-Object { ($allowedByStage -contains $_) -and ($ex
 $codeOn = ($names -contains 'Code')
 # the only Code kind the engine will ever trim; code_types can narrow this list, never widen it
 $codeKinds = @($codeTypes | Where-Object { $_ -eq 'utility:NodeService' })
-$notes = @()
+$notes = @(); $notes += $boolNotes
 if ($cfgErr) { $notes += "config unreadable ($cfgErr), defaults used" }
 if ($stage -gt 2) { $notes += "stage $stage treated as 2" }
 if ($IncludeCode.IsPresent) { $notes += 'IncludeCode hand run' }

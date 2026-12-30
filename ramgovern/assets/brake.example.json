@@ -3,6 +3,7 @@
   "interval_sec": 30,
   "active_window_sec": 600,
   "threads": 8,
+  "retain_days": 14,
   "stress": { "free_mb_below": 1000, "commit_pct_above": 95, "hold_sec": 600 },
   "targets": [
     {

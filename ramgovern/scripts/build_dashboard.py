@@ -1,4 +1,4 @@
-"""build_dashboard.py  ramgovern 0.2.2: build the RAM dashboard page.
+"""build_dashboard.py  ramgovern 0.2.3: build the RAM dashboard page.
 
 Reads three local sources and writes one self-contained HTML page, then adds the stagecraft include file:
   sampler files   samples-YYYYMMDD.jsonl from sampler.ps1 (free RAM, commit, processor use, the busiest programs)
@@ -369,6 +369,8 @@ def main():
                    + svg_series(pf_series, hrs, unit='%', ymax=100, label='Commit and page file')
                    + '</div>')
     pbjs = re.sub(r'"([A-Za-z_][A-Za-z0-9_]*)":', lambda m: m.group(1) + ':', json.dumps(pb, default=str))
+    # the block sits inside a script tag: no text in it may close the tag or open a comment (0.2.3)
+    pbjs = pbjs.replace('<', '\\u003c')
     page = f'''<title>RAM Governor</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
