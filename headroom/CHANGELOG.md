@@ -2,6 +2,12 @@
 
 All notable changes to headroom (called usage-mirror up to 1.0.0). The version is kept in the `SKILL.md` header, `scripts/common.py` (`VERSION`), the `user_agent` in `config.example.json` and here; the tests check that they agree.
 
+## 1.1.1
+
+- Page: the muted grey (`--ink-3`) in the light theme is darker, from `#6B7483` to `#636C7B`. The old value gave 4.36 to 1 on the page background, under the 4.5 to 1 that small text needs; the new one gives 4.9 to 1 on the page background, 5.3 to 1 on white panels and 4.56 to 1 on the table-row tint. The dark theme was already above 5.6 to 1 and is unchanged.
+- Page: a one-line meta description, so a link preview or a browser tab list says what the file is.
+- Tests: the light and dark muted greys are checked against every background they sit on, and the description is checked.
+
 ## 1.1.0
 
 - Renamed from usage-mirror to headroom: the skill name, the folder, the titles, the page file (`headroom.html`, was `usage_mirror.html`), the user agent (`headroom/1.1.0`), the test file (`tests/test_headroom.py`) and the text. Nothing else about the behaviour changed.

@@ -1,12 +1,12 @@
 ---
 name: headroom
 description: "headroom: how much of your Claude usage is left. Builds one page from your local Claude Code records: tokens and API-equivalent cost per session, live plan meters for several accounts, a run-out forecast and a 12-hour review. Use for how much used, will I run out, why was a day expensive, or to set up or refresh the usage page."
-version: "1.1.0"
+version: "1.1.1"
 ---
 
 # Headroom
 
-Version 1.1.0. Upstream: github.com/thealignedfew/skillgarden (folder `headroom`). Up to version 1.0.0 this skill was called usage-mirror; see "Updating the skill" if you are moving from it.
+Version 1.1.1. Upstream: github.com/thealignedfew/skillgarden (folder `headroom`). Up to version 1.0.0 this skill was called usage-mirror; see "Updating the skill" if you are moving from it.
 
 ## What it does
 

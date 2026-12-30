@@ -379,6 +379,30 @@ class PageTests(Base):
         self.assertIn("\\u003c/script>", html)
         self.assertNotRegex(html, r"https?://")                 # no network reference of any kind
 
+    def test_muted_text_contrast_and_description(self):
+        tpl = (SKILL / "scripts" / "page_template.html").read_text(encoding="utf-8")
+
+        def lum(h):
+            h = h.lstrip("#")
+            c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+            c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+        def ratio(a, b):
+            hi, lo = sorted((lum(a), lum(b)), reverse=True)
+            return (hi + 0.05) / (lo + 0.05)
+
+        def var(block, name):
+            return re.search(r"--" + name + r":\s*(#[0-9A-Fa-f]{6})", block).group(1)
+
+        root = tpl.split("@media (prefers-color-scheme: dark)")[0]
+        dark = tpl.split('root[data-theme="dark"]')[1].split("}")[0]
+        for bg in (var(root, "bg"), var(root, "surface"), var(root, "line-2")):
+            self.assertGreaterEqual(ratio(var(root, "ink-3"), bg), 4.5, "light --ink-3 on " + bg)
+        for bg in (var(dark, "bg"), var(dark, "surface"), var(dark, "line-2")):
+            self.assertGreaterEqual(ratio(var(dark, "ink-3"), bg), 4.5, "dark --ink-3 on " + bg)
+        self.assertRegex(tpl, r'<meta name="description" content="[^"]{20,160}">')
+
     def test_template_placeholder_must_be_unique(self):
         bad = self.tmp / "t.html"
         bad.write_text("<script>const U=/*__USAGE_DATA__*/null; /*__USAGE_DATA__*/null</script>", encoding="utf-8")
