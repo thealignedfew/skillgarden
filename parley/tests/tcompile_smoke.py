@@ -32,7 +32,7 @@ out = os.path.join(tmp, "demo_PARLEY.html")
 r = subprocess.run([sys.executable, "-I", "-B", COMPILE, "--own", own, "--out", out], capture_output=True, text=True)
 check("the compile builds the page", r.returncode == 0 and os.path.exists(out), r.stdout + r.stderr)
 page = open(out, encoding="utf-8").read() if os.path.exists(out) else ""
-check("the built page carries the new template generation", 'content="2.18.1"' in page, page[:300])
+check("the built page carries the new template generation", 'content="2.48"' in page, page[:300])
 check("the built page carries the Links menu", 'id="plinks"' in page)
 bad = dict(src, questions=[card(3, "2025-01-14 09:00 UTC", ask="See C:\\work\\plan for it?")])
 own2 = os.path.join(tmp, "bad_PARLEY.json")

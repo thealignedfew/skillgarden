@@ -1,8 +1,8 @@
-<title>{{PAGE}} Moved</title>
 <!-- Moved-page notice. When a session moves to another account, its old page cannot be republished from the new one, so the old page,
      if you can still reach it, is replaced by this notice and a link to the new page (the old content stays in the page's version
      history). Fill every {{...}} field: PAGE (what the page was called), SEAT, OLD_ACCOUNT, NEW_ACCOUNT, DATE, NEW_URL, SESSION_UUID,
      PARLEY_URL (the new page's address, or empty), STAMP. The detail rail is off (detail: false) because the page is one paragraph. -->
+<title>{{PAGE}} Moved</title>
 <style>
 .mv { max-width: 640px; margin: 48px auto; padding: 0 16px; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg, #141414); }
 .mv h1 { font-size: 26px; line-height: 1.2; margin: 0 0 12px; text-wrap: balance; }
@@ -13,10 +13,29 @@
 </style>
 
 <style>
-/* Palette "default" (data-ws). Auto follows the viewer's browser setting; Dark and Light pick the palette. */
+
 :root[data-ws="default"] { --bg: #f7f8fa; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #6b7280; --accent: #0f4a80; --accent-soft: #e3ecf5; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; color-scheme: light; }
 @media (prefers-color-scheme: dark) { :root[data-ws="default"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #0d1117; --fg: #ffffff; --muted: #c8c8c8; --line: #8b949e; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; } }
 :root[data-ws="default"][data-ptheme="dark"], :root[data-ws="default"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #0d1117; --fg: #ffffff; --muted: #c8c8c8; --line: #8b949e; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; }
+:root[data-ws="orange"] { --bg: #fbf5ec; --surface: #ffffff; --fg: #2a1d0e; --muted: #57452f; --line: #a65412; --accent: #7a3f0d; --accent-soft: #f6e6d2; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #365516; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-ws="orange"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #221a0f; --surface: #2c2214; --fg: #e3c9a2; --muted: #d2b994; --line: #8f6e42; --accent: #f79a32; --accent-soft: #3e2c14; --ask: #ff9466; --ask-soft: #40200f; --ok: #bdd07a; color-scheme: dark; } }
+:root[data-ws="orange"][data-ptheme="dark"], :root[data-ws="orange"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #221a0f; --surface: #2c2214; --fg: #e3c9a2; --muted: #d2b994; --line: #8f6e42; --accent: #f79a32; --accent-soft: #3e2c14; --ask: #ff9466; --ask-soft: #40200f; --ok: #bdd07a; color-scheme: dark; }
+:root[data-ws="green"] { --bg: #f2f8f4; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #10452b; --accent: #10452b; --accent-soft: #dcefe4; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-ws="green"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #06140d; --fg: #ffffff; --muted: #c8c8c8; --line: #2c8a58; --accent: #4fd18b; --accent-soft: #0d2e1d; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; } }
+:root[data-ws="green"][data-ptheme="dark"], :root[data-ws="green"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #06140d; --fg: #ffffff; --muted: #c8c8c8; --line: #2c8a58; --accent: #4fd18b; --accent-soft: #0d2e1d; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; }
+:root[data-ws="purple"] { --bg: #f6f2fa; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #5b2c83; --accent: #5b2c83; --accent-soft: #ece0f6; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-ws="purple"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #110a18; --fg: #ffffff; --muted: #c8c8c8; --line: #8457b3; --accent: #c79bf0; --accent-soft: #2a1840; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; } }
+:root[data-ws="purple"][data-ptheme="dark"], :root[data-ws="purple"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #110a18; --fg: #ffffff; --muted: #c8c8c8; --line: #8457b3; --accent: #c79bf0; --accent-soft: #2a1840; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; }
+:root[data-ws="yellow"] { --bg: #fcf9ec; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #a8890a; --accent: #5c4803; --accent-soft: #f7edc4; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-ws="yellow"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #141003; --fg: #ffffff; --muted: #c8c8c8; --line: #b8940b; --accent: #ffd23f; --accent-soft: #2e2605; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; } }
+:root[data-ws="yellow"][data-ptheme="dark"], :root[data-ws="yellow"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #141003; --fg: #ffffff; --muted: #c8c8c8; --line: #b8940b; --accent: #ffd23f; --accent-soft: #2e2605; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; }
+:root[data-ws="blue"] { --bg: #f1f6fb; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #145da0; --accent: #0f4a80; --accent-soft: #dcebf8; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-ws="blue"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #061220; --fg: #ffffff; --muted: #c8c8c8; --line: #3d87d1; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; } }
+:root[data-ws="blue"][data-ptheme="dark"], :root[data-ws="blue"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #061220; --fg: #ffffff; --muted: #c8c8c8; --line: #3d87d1; --accent: #6db8ff; --accent-soft: #0b2744; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; }
+
+:root[data-ws="pink"] { --bg: #fdf2f7; --surface: #ffffff; --fg: #141414; --muted: #454545; --line: #b4185a; --accent: #8a1044; --accent-soft: #fbe0ec; --ask: #951a0a; --ask-soft: #fbe6e3; --ok: #235521; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root[data-ws="pink"]:not([data-ptheme="light"]):not([data-theme="light"]) { --bg: #000000; --surface: #1a0710; --fg: #ffffff; --muted: #c8c8c8; --line: #d9458a; --accent: #ff8fc0; --accent-soft: #3a0f24; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; } }
+:root[data-ws="pink"][data-ptheme="dark"], :root[data-ws="pink"][data-theme="dark"]:not([data-ptheme="light"]) { --bg: #000000; --surface: #1a0710; --fg: #ffffff; --muted: #c8c8c8; --line: #d9458a; --accent: #ff8fc0; --accent-soft: #3a0f24; --ask: #f38518; --ask-soft: #3a1f05; --ok: #89d185; color-scheme: dark; }
 .themepick { font: 12px/1 inherit; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
 .themepick select, .ah select { font: 12px inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
 html, body { background: var(--bg); color: var(--fg); }
@@ -25,8 +44,8 @@ html, body { background: var(--bg); color: var(--fg); }
 .ah .ah-uuid { font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 11.5px; overflow-wrap: anywhere; }
 .ah .ah-st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--fg, inherit); }
 .ah .ah-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted, #999); flex: none; }
-.ah[data-live="live"] .ah-dot { background: var(--ok, #2d6a2a); }
-.ah[data-live="idle"] .ah-dot { background: var(--accent, #b07a00); }
+.ah[data-live="green"] .ah-dot { background: var(--ok, #2d6a2a); }
+.ah[data-live="amber"] .ah-dot { background: var(--accent, #b07a00); }
 .ah[data-live="grey"] .ah-dot { background: var(--muted, #999); }
 .ah .ah-note { flex-basis: 100%; font-size: 12px; }
 .ah a { color: var(--accent, inherit); }
@@ -48,13 +67,14 @@ html[data-railpos="top"] .ah-rail .hint { display: none; }
 @media (max-width: 1140px) { .ah-rail .railpos { display: none; } }
 body[data-lvl="0"] .l1, body[data-lvl="0"] .l2, body[data-lvl="0"] .l3, body[data-lvl="1"] .l2, body[data-lvl="1"] .l3, body[data-lvl="2"] .l3 { display: none !important; }
 </style>
-<div class="ah" id="ah" data-artifact-header="1" data-live="grey" role="note" aria-label="Who made this page and whether it is watched">
+<div class="ah" id="ah" data-artifact-header="2" data-live="grey" role="note" aria-label="Who made this page and whether it is watched">
   <span class="ah-st"><span class="ah-dot" aria-hidden="true"></span><span id="ah-status">Author status unknown</span></span>
   <span>Authored by <b id="ah-seat">?</b> <span class="ah-uuid" id="ah-uuid"></span></span>
   <span id="ah-home"></span>
   <span id="ah-mode"></span>
-  <span id="ah-qwrap">Questions: <a id="ah-q" href="#" target="_blank" rel="noopener">its parley page</a></span>
+  <span id="ah-qwrap">Questions: <a id="ah-q" href="#" target="_blank" rel="noopener">its parley</a></span>
   <label class="themepick">Theme <select id="ws-theme" data-ws-theme aria-label="Theme"><option value="auto">Auto</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+  <label class="themepick">Links <select id="ah-links" data-ah-links aria-label="Links" title="Where links to other Claude pages open. Browser tab keeps them in this browser. Claude app lets an installed Claude app take them."><option value="browser">Browser tab</option><option value="app">Claude app</option></select></label>
   <span class="ah-note" id="ah-note"></span>
 </div>
 <div class="ah-rail" id="ah-rail" role="group" aria-label="Level of detail">
@@ -75,26 +95,71 @@ body[data-lvl="0"] .l1, body[data-lvl="0"] .l2, body[data-lvl="0"] .l3, body[dat
 <p class="small">Questions and comments go on the new page. Comments left here do not reach the seat. The earlier content of this page is kept in its version history.</p>
 </main>
 <script>
-/* Fill the {{...}} fields when publishing. This page is a notice: no live session watches it, so it is published headless and grey. */
+
 /* detail: false turns the detail rail off and shows everything (level 3); use it for pages too small to need levels, such as a one-line moved notice. Absent or true keeps the rail. */
-var AH = { detail: false, seat: "{{SEAT}}", session: "{{SESSION_UUID}}", account: "{{OLD_ACCOUNT}}", headless: true,
-           questions: "{{PARLEY_URL}}", published: "{{STAMP}}", period_min: 50 };
+var AH = { detail: false, seat: "{{SEAT}}", session: "{{SESSION_UUID}}", account: "{{OLD_ACCOUNT}}", workspace: "", headless: true,
+           questions: "{{PARLEY_URL}}", source: "{{NEW_URL}}", published: "{{STAMP}}", period_min: 50 };
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var box = $("ah");
-  /* theme: Auto (default) follows the viewer's browser, Dark and Light pick the palette */
+
+  var WS = ["orange", "green", "purple", "yellow", "blue", "pink"], wsv = String(AH.workspace || "").toLowerCase();
   var root = document.documentElement, pick = $("ws-theme"), tv = "auto";
-  root.setAttribute("data-ws", "default");
+  root.setAttribute("data-ws", WS.indexOf(wsv) >= 0 ? wsv : "default");
   try { tv = localStorage.getItem("parley-theme") || "auto"; } catch (e) {}
   if (["auto", "dark", "light"].indexOf(tv) < 0) tv = "auto";
   function applyTheme(x) { if (x === "auto") root.removeAttribute("data-ptheme"); else root.setAttribute("data-ptheme", x); }
   applyTheme(tv);
   if (pick) { pick.value = tv; pick.addEventListener("change", function () { applyTheme(pick.value); try { localStorage.setItem("parley-theme", pick.value); } catch (e) {} }); }
+
+  var LKEY = "ah-links", lmode = "browser", lsaved = null, lpick = $("ah-links");
+  function lvalid(x) { return x === "browser" || x === "app"; }
+  try { lsaved = localStorage.getItem(LKEY); } catch (e) {}
+  lmode = lvalid(lsaved) ? lsaved : (lvalid(AH.links) ? AH.links : "browser");
+  if (lpick) { lpick.value = lmode; lpick.addEventListener("change", function () { if (lvalid(lpick.value)) { lmode = lpick.value; try { localStorage.setItem(LKEY, lmode); } catch (e) {} } }); }
+
+  function lfix(a) {
+    try {
+      if (!a || !a.getAttribute) return;
+      var href = String(a.getAttribute("href") || "").trim();
+      if (!href || href.charAt(0) === "#") return;
+      var u = new URL(href, location.href);
+      if (u.protocol !== "https:" && u.protocol !== "http:") return;
+      var h = u.hostname.toLowerCase(), claude = u.protocol === "https:" && (h === "claude.ai" || /\.claude\.ai$/.test(h));
+      a.setAttribute("target", "_blank");
+      a.setAttribute("rel", claude ? (lmode === "app" ? "noopener" : "opener") : "noopener noreferrer");
+    } catch (e) {}
+  }
+  function lev(ev) { if (ev.type === "keydown" && ev.key !== "Enter") return; var t = ev.target; lfix(t && t.closest ? t.closest("a[href]") : null); }
+  ["pointerdown", "mousedown", "auxclick", "click", "contextmenu", "focusin", "keydown"].forEach(function (n) { document.addEventListener(n, lev, true); });
+  function lall() { var l = document.querySelectorAll("a[href]"); for (var i = 0; i < l.length; i++) lfix(l[i]); }
+  if (lpick) lpick.addEventListener("change", lall);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", lall); else lall();
+
+  try {
+    new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) { var m = ms[i]; if (m.type === "attributes") { lfix(m.target); continue; }
+      for (var j = 0; j < m.addedNodes.length; j++) { var n = m.addedNodes[j]; if (n.nodeType !== 1) continue; if (n.matches && n.matches("a[href]")) lfix(n);
+        if (n.querySelectorAll) { var l = n.querySelectorAll("a[href]"); for (var k = 0; k < l.length; k++) lfix(l[k]); } } } })
+      .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+  } catch (e) {}
   $("ah-seat").textContent = AH.seat;
   $("ah-uuid").textContent = AH.session;
   $("ah-home").textContent = AH.account ? AH.account + " account" : "";
   $("ah-mode").textContent = (AH.headless ? "published headless" : "published from a live session") + (AH.published ? " " + AH.published : "");
-  if (AH.questions) $("ah-q").href = AH.questions; else $("ah-qwrap").hidden = true;
+
+  function ownerLine(A, doc) {
+    var wrap = doc.getElementById("ah-qwrap"), ql = doc.getElementById("ah-q"), q = A.questions ? String(A.questions) : "";
+    if (!A.headless) { if (q) ql.href = q; else wrap.hidden = true; return; }
+    var src = String(A.source || "").trim();
+    if (!/^https?:\/\//i.test(src)) src = "";
+    if (!q && !src) { wrap.hidden = true; return; }
+    wrap.textContent = "Source: ";
+    if (src) { var a = doc.createElement("a"); a.id = "ah-src"; a.href = src; a.target = "_blank"; a.rel = "noopener"; a.textContent = "link"; wrap.appendChild(a); }
+    if (src && q) wrap.appendChild(doc.createTextNode(" \u00b7 "));
+    if (q) { ql.href = q; ql.textContent = "parley"; wrap.appendChild(ql); }
+  }
+  ownerLine(AH, document);
+
   var ask = AH.questions ? " Ask on " + AH.seat + "'s parley instead." : "";
   function show(state, text, note) { box.setAttribute("data-live", state); $("ah-status").textContent = text; $("ah-note").textContent = note || ""; }
   function hhmm(d) { return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
@@ -105,20 +170,20 @@ var AH = { detail: false, seat: "{{SEAT}}", session: "{{SESSION_UUID}}", account
     if (!hb || !hb.last_seen) { show("grey", "Author not watching", grey); return; }
     var seen = new Date(hb.last_seen), per = +(hb.period_min || AH.period_min || 50), age = (Date.now() - seen) / 60000;
     if (hb.watching_comments === false) { show("grey", "Author not watching", grey); }
-    else if (age <= per + 10) { show("live", "Author live: watches comments", (hb.title || AH.seat) + " last checked in " + hhmm(seen) + "; a comment sent to Claude reaches it" + (hb.next_tick ? ", next check " + hb.next_tick : "") + "."); }
-    else if (age <= per * 3) { show("idle", "Author idle since " + hhmm(seen), "A comment sent to Claude reaches it when it next wakes; a reply may wait." + ask); }
+    else if (age <= per + 10) { show("green", "Author live: watches comments", (hb.title || AH.seat) + " last checked in " + hhmm(seen) + "; a comment sent to Claude reaches it" + (hb.next_tick ? ", next check " + hb.next_tick : "") + "."); }
+    else if (age <= per * 3) { show("amber", "Author idle since " + hhmm(seen), "A comment sent to Claude reaches it when it next wakes; a reply may wait." + ask); }
     else { show("grey", "Author gone quiet since " + hhmm(seen), grey); }
   }
   if (!AH.headless) {
     (async function () {
       var db = null;
-      db = null;   /* a moved notice declares no db */
-      if (!db) { show("grey", "Author status not wired on this page", grey); return; }
+      try { db = null; } catch (e) { db = null; }
+      if (!db) { show("grey", "Author status unknown: page published without the db capability", "This page cannot read its owner's heartbeat, so whether a session watches comments is unknown, not known to be absent. The owner fixes it by republishing with capabilities {db: {}} and writing heartbeat/owner on every tick." + ask); return; }
       try { db.doc("heartbeat/owner").onSnapshot(function (s) { judge(s.exists ? s.data() : null); }, function () { judge(null); }); }
       catch (e) { judge(null); }
     })();
   }
-  /* detail rail: buttons, the range, the scroll wheel over the rail and arrow keys; remembered per browser */
+
   var NAMES = ["zero", "concise", "verbose", "exhaustive"], lvl = 1, rail = $("ah-rail"), range = $("ah-lvl");
   if (AH.detail === false) { rail.hidden = true; document.body.setAttribute("data-lvl", "3"); return; } /* per-page off switch: no rail, level 3 */
   function setLvl(n, save) {
