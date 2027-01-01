@@ -6,7 +6,7 @@ A fresh install makes sound with nothing downloaded and ships no audio: every ev
 
 ## What you get
 
-- One script, `scripts/chime.py`, run by three Claude Code hooks (Stop, UserPromptSubmit, PreCompact), plus two optional ones for texts (PreToolUse on AskUserQuestion, Notification). It never blocks or fails a session: every hook mode exits 0.
+- One script, `scripts/chime.py`, run by three Claude Code hooks (Stop, UserPromptSubmit, PreCompact), plus two optional ones for questions: PreToolUse on AskUserQuestion, which plays a chime and then says "This is <the session's name>. I have a question." when a question dialog opens (and can text your phone), and Notification, which can text your phone. `"ask_voice": false` in your `config.json` turns the chime and speech off, and the hook then plays nothing. It never blocks or fails a session: every hook mode exits 0.
 - 21 sound events, a toast per turn that needs you, spoken session names, and a mute for Zoom meetings, dictation, and a clock-out.
 - A low-usage alarm with a per-account mute (it needs a usage reader you name; see `references/usage.md`).
 - RED ALERT, a first-line phrase with a log of every firing and of your verdicts.
@@ -16,7 +16,7 @@ A fresh install makes sound with nothing downloaded and ships no audio: every ev
 ## What it needs
 
 - Windows for sound and toasts (PowerShell, the Windows media player, `winsound`). On other systems the script decides but cannot play.
-- Python 3 (tested on 3.11). Only the standard library. The optional spoken names use the `edge-tts` package if you have it installed, and fall back to the Windows voice if not.
+- Python 3 (tested on 3.11). Only the standard library. The optional spoken names use the `edge-tts` package if you have it installed, and fall back to the Windows voice if not. With the optional `edge-tts` package installed, the words chime speaks (a session's name, and for a question dialog the sentence "This is <name>. I have a question.", which includes that name) are sent to an online text-to-speech service, the read-aloud service of Microsoft Edge that the package calls, to be turned into audio; each distinct sentence is sent once and the audio is kept on your PC. Without that package nothing leaves your machine and the Windows voice speaks.
 - Claude Code with hooks.
 
 ## Install

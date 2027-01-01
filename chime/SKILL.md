@@ -9,7 +9,7 @@ One script, one set of rules. Each kind of moment in a Claude Code session has i
 
 ## How it works
 
-- Three hooks run `scripts/chime.py`: `decision` when a turn ends (Stop), `prompt` when the person submits a prompt (UserPromptSubmit), `autocompact` before an automatic compaction (PreCompact; a house that has its own PreCompact script keeps that and installs no chime entry for it). Two optional hooks run the same script to text the person's phone when a session is stuck on a question: `ask` (PreToolUse on AskUserQuestion) and `notify` (Notification); see `references/red-alert.md`.
+- Three hooks run `scripts/chime.py`: `decision` when a turn ends (Stop), `prompt` when the person submits a prompt (UserPromptSubmit), `autocompact` before an automatic compaction (PreCompact; a house that has its own PreCompact script keeps that and installs no chime entry for it). Two optional hooks are for questions. `ask` (PreToolUse on AskUserQuestion) plays a chime and then says "This is <the session's name>. I have a question." in the session's own voice when a question dialog opens, and, only when text alerts are on, texts the person's phone. `notify` (Notification) only texts. Registering `ask` therefore turns that sound and speech on; to turn them off set `ask_voice` to false in `config.json` (the skill ships no `ask` sound, so the hook then plays nothing) or leave the hook unregistered. What leaves the machine when the name is spoken is said in `references/config.md`; the texts are in `references/red-alert.md`.
 - At the end of a turn the script picks ONE sound from the reply's first line and from what started the turn, shows a toast, and plays the sound.
 - The skill ships no audio. Every event's default sound is a short tone the script generates itself the first time it is needed, into the sounds folder of the person's chime home (see "Your settings live outside this folder"). Nothing is downloaded and nothing is written into this folder. A person can give any event their own mp3 or wav, or another generated tone.
 - Python 3 and its standard library only. Sound and toasts work on Windows (PowerShell, the Windows media player, `winsound`). On other systems the script runs and decides but cannot play.
@@ -69,6 +69,10 @@ chime.py play urgent|major|important|compact|redalert "<SEAT>" "<what>"
 ```
 
 Only `.mp3` and `.wav` play. The rest (`sounds list`, `sounds styles`, `usage`, `redalert`, `text send`) is in the full command list in `references/maintain.md`; the low-usage alarm is in `references/usage.md`, RED ALERT in `references/red-alert.md`.
+
+## Who called you
+
+When a session plays a sound that needs the person, chime writes one line (the seat, the time, the sound names) and keeps a small page of them: `references/attention.md`. The play log that says whether each sound really played is described there too.
 
 ## The Soundboard
 

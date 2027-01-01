@@ -31,7 +31,12 @@ read or write the page database; the owner session does that with its tools. The
   python soundboard_sync.py state --out-dir DIR [--chime PATH]
       Writes DIR/usage.json and DIR/sounds.json from `chime.py usage status --json`, `sounds list --json` and
       `sounds styles --json` (usage.json plus synced_at; sounds.json plus styles and synced_at; `accepts` is part of
-      what `sounds list --json` prints). The session writes them to the page's state/usage and state/sounds documents
+      what `sounds list --json` prints). It also writes DIR/attention.json: the newest 50 lines of the attention log
+      (<chime home>/attention.jsonl, written by chime.py itself), reduced to the fields the log holds (e, t, seat, group,
+      sounds, parley, acct, tab) plus synced_at, synced_epoch and count; with no log it writes an empty list. A bad line is skipped; if the
+      log has lines and none can be read, or it cannot be opened, nothing is written and a PROBLEM line says so: leave state/attention
+      as it is, so the page's age line shows the copy getting old. The session
+      writes them to the page's state/usage, state/sounds and state/attention documents
       after the check, after it has run the commands below, so the page shows the result. A command that failed leaves
       its file unwritten.
   python soundboard_sync.py requests requests.json [--assets-dir DIR] [--out plan.json] [--seat SEAT] [--chime PATH]
@@ -359,8 +364,51 @@ def run_json(chime_path, args):
     return obj
 
 
+ATTN_ROWS = 50
+ATTN_KEYS_OUT = ("e", "t", "seat", "group", "sounds", "parley", "acct", "tab")
+
+
+def attention_doc(stamp, epoch):
+    """The newest ATTN_ROWS lines of <chime home>/attention.jsonl as one document. Only fields the log holds; a parley is kept only
+    when it starts with https://claude.ai/; every string is cut to a safe length. No file or a bad line means fewer rows, never an error."""
+    home = (os.path.normpath(os.environ["CHIME_HOME"]) if os.environ.get("CHIME_HOME")
+            else os.path.join(os.path.expanduser("~"), ".threadops", "chime"))
+    rows, seen = [], 0
+    path = os.path.join(home, "attention.jsonl")
+    try:
+        with io.open(path, encoding="utf-8", errors="replace") as fh:      # one bad byte spoils its own line only
+            for ln in fh:
+                if ln.strip():
+                    seen += 1
+                try:
+                    r = json.loads(ln)
+                except ValueError:
+                    continue
+                if not isinstance(r, dict) or not isinstance(r.get("e"), (int, float)) or isinstance(r.get("e"), bool):
+                    continue
+                if r["e"] != r["e"] or r["e"] in (float("inf"), float("-inf")):      # NaN or infinity: skip the line, keep reading
+                    continue
+                o = {"e": int(r["e"])}
+                for k in ("t", "seat", "group", "acct", "tab"):
+                    v = re.sub(r"[\x00-\x1f\x7f]+", " ", str(r.get(k) or "")).strip()[:80]
+                    if v:
+                        o[k] = v
+                o["sounds"] = [re.sub(r"[\x00-\x1f\x7f]+", " ", str(s)).strip()[:40] for s in (r.get("sounds") or [])[:6]] if isinstance(r.get("sounds"), list) else []
+                p = str(r.get("parley") or "")
+                o["parley"] = p if re.match(r"^https://claude\.ai/[A-Za-z0-9_./-]{1,200}$", p) else ""
+                rows.append(o)
+    except FileNotFoundError:
+        pass                                                                # no log yet: an empty list is true
+    except OSError as e:
+        raise RuntimeError("the attention log exists but could not be read (%s)" % e.__class__.__name__)
+    if seen and not rows:                                                   # never a fresh empty copy over a log that holds lines
+        raise RuntimeError("the attention log has %d line(s) and none could be read" % seen)
+    rows.sort(key=lambda r: -r["e"])
+    return {"synced_at": stamp, "synced_epoch": int(epoch), "count": min(len(rows), ATTN_ROWS), "rows": rows[:ATTN_ROWS]}
+
+
 def state_docs(chime_path, out_dir):
-    """Write usage.json and sounds.json. Returns (written files, problems)."""
+    """Write usage.json, sounds.json and attention.json. Returns (written files, problems)."""
     done, problems = [], []
     os.makedirs(out_dir, exist_ok=True)
     stamp = now_iso()
@@ -380,6 +428,11 @@ def state_docs(chime_path, out_dir):
         done.append("sounds.json")
     except ChimeError as e:
         problems.append("sounds.json not written: %s" % e)
+    try:
+        jwrite_plain(os.path.join(out_dir, "attention.json"), attention_doc(stamp, time.time()))
+        done.append("attention.json")
+    except Exception as e:
+        problems.append("attention.json not written: %s" % (e if isinstance(e, RuntimeError) else e.__class__.__name__))
     return done, problems
 
 

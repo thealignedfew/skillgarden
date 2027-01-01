@@ -23,7 +23,7 @@ An agent installs this skill for one account home like this. It never changes a 
 
 If the account already has hooks of these kinds, add these entries to the existing lists rather than replacing them.
 
-Two more hooks are optional and are not part of the three above: `PreToolUse` with matcher `^AskUserQuestion$` running `chime.py ask`, and `Notification` running `chime.py notify` (both async, timeout 10). They text the person's phone when a session is stuck on a question, and only when text alerts are on (see `references/red-alert.md`). Add them only on the person's yes. If they are already in settings.json, a repair leaves them in place.
+Two more hooks are optional and are not part of the three above: `PreToolUse` with matcher `^AskUserQuestion$` running `chime.py ask`, and `Notification` running `chime.py notify` (both async, timeout 10). `ask` plays a chime and then says "This is <the session's name>. I have a question." in the session's own voice when a question dialog opens; to keep it silent set `ask_voice` to false in `config.json` (the skill ships no `ask` sound, so nothing then plays). Both hooks text the person's phone when a session is stuck on a question, and only when text alerts are on (see `references/red-alert.md`). Add them only on the person's yes, and tell them that `ask` makes sound and speech. If they are already in settings.json, a repair leaves them in place.
 
 ## Verifying
 

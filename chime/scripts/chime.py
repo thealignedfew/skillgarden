@@ -25,6 +25,8 @@ standard library only. Windows is the supported platform for sound and toasts.
   python chime.py usage status|mute|unmute ...      The per-account low-usage mute.
   python chime.py sounds list|set|generate|reset|styles ...
                                 A person's own sounds, kept outside the skill folder.
+  python chime.py attention list|page|open
+                                Which sessions sounded something that needs the person, newest first (a log and a page).
 
 Phrases count ONLY where they open the reply (its first non-empty line, leading markdown ignored).
 A reply that merely mentions a phrase does not set off its alarm.
@@ -90,7 +92,7 @@ What the hooks do, in the order the behaviours were added:
 
 Texts. Every sentence this script injects into a session (the per-turn rules, the clock, mute, brakes and red alert
 paragraphs) is a default in DEFAULT_TEXTS below. A person's config.json "texts" replaces any of them by key, so a
-household can word them its own way without touching this file.
+person can word them their own way without touching this file.
 """
 import datetime
 import glob
@@ -125,11 +127,11 @@ USAGE_MUTE_FILE = os.path.join(CHIME_HOME, "usage_mute.json")
 # the sound events, in the order the board shows them
 EVENTS = ("urgent", "important", "boing", "default", "tick", "tick_ready", "tick_high", "tick_low", "peer", "compact",
           "relay", "tick_compaction", "ack", "done", "questions", "low_health", "brakes", "red_alert", "escalate",
-          "abandon", "ignored")
+          "abandon", "ignored", "ask")
 _DEEP_KEYS = ("names", "labels", "account_names", "words", "spoken_names", "texts")     # merged one level deep
 _NUM_KEYS = ("usage_alert_pct", "usage_alert_every_min", "usage_log_from_pct", "questions_cooldown_min",
              "ignore_after_ticks", "dictation_hold_max_s", "head_gain", "red_alert_gain")
-_STR_KEYS = EVENTS + ("mute_file", "usage_server", "sessions_glob", "speak_names", "tick_dir", "stop_gate",
+_STR_KEYS = EVENTS + ("log_dir", "mute_file", "usage_server", "sessions_glob", "speak_names", "tick_dir", "stop_gate",
                       "transcripts_glob", "seat_id_regex", "seat_suffix_regex", "rules_text")
 _BOOL_KEYS = ("mute_during_zoom", "hold_during_dictation")
 _LIST_KEYS = ("dictation_apps", "voice_pool", "question_addressees", "peer_prefixes", "notification_prefixes")
@@ -250,10 +252,11 @@ DEFAULT_TEXTS = {
         "\u00b7 <SEAT>."),
     # (since, " (note)" or "")
     "clock_out": (
-        " THE PERSON IS CLOCKED OUT since %s%s. Do not try to get their attention: no decision phrase or MAJOR PROBLEM "
-        "FOUND opener, no mid-turn chime play, no wake of a cold peer on their behalf. Keep every question on your "
-        "parley card or in the 'Questions for you:' line and carry on with work that needs nothing from them; they see "
-        "the queue when they clock in."),
+        " THE PERSON IS CLOCKED OUT since %s%s. Do not try to get their attention: no MAJOR PROBLEM FOUND opener, "
+        "no mid-turn chime play, no wake of a cold peer on their behalf. A reply that leaves them a question still "
+        "opens with its decision phrase; the sound stays muted while they are out. Keep every question on your "
+        "parley card or in the 'Questions for you:' line too, and carry on with work that needs nothing from them; they "
+        "see the queue when they clock in."),
     # (since)
     "clock_in": (
         " THE PERSON CLOCKED IN at %s: questions that waited while they were out can be raised again now."),
@@ -348,7 +351,7 @@ if _C.get("low_health"):
 if _C.get("brakes"):
     SOUNDS["brakes"] = _C["brakes"]
 SOUNDS["red_alert"] = _C.get("red_alert") or SOUNDS["urgent"]   # without the key, a red alert sounds as urgent
-for _k in ("escalate", "abandon", "ignored"):  # the upgrade to #StandReadyHigh, and the abandoned seat's sounds
+for _k in ("escalate", "abandon", "ignored", "ask"):  # the upgrade to #StandReadyHigh, the abandoned seat's sounds, and v24u: a question opening
     if _C.get(_k):
         SOUNDS[_k] = _C[_k]
 _ROOT = os.path.dirname(_CFG_PATH)             # relative sound paths resolve against the skill root
@@ -384,7 +387,7 @@ def _jload(path):
 
 
 def silenced(key):
-    """True when the person silenced this sound on the soundboard (keyed by its name, e.g. cricket)."""
+    """True when the person silenced this sound on the soundboard (keyed by its name, e.g. tick)."""
     s = _jload(SILENCE_FILE).get("sounds") or {}
     return sound_name(key) in s or key in s
 
@@ -452,14 +455,13 @@ NOT_PERSON_RX = re.compile(r"^\s*(?:<cross-session-message|<agent-message|<task-
 
 
 def ack_log(data, prompt):
-    """One line per ack sound, so a stray one can be traced to its session (no prompt text kept)."""
+    """One line per ack sound, so a stray one can be traced to its session. No prompt text is kept, not even its first characters (v24z): only the
+    prompt's length. In log_dir when config.json sets one (v24z), else <temp>/chime as before."""
     try:
-        d = os.path.join(tempfile.gettempdir(), "chime")
-        os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, "ack_log.txt"), "a", encoding="utf-8") as fh:
-            fh.write("%s %s %s keys=%s first=%r\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), (data.get("session_id") or "")[:8],
-                     os.path.basename(os.path.dirname(data.get("transcript_path") or "")), ",".join(sorted(data)),
-                     (prompt or "")[:24]))
+        d = LOG_DIR if str(_C.get("log_dir") or "").strip() else os.path.join(tempfile.gettempdir(), "chime")
+        log_append(os.path.join(d, "ack_log.txt"), "%s %s %s keys=%s chars=%d\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), _clean(data.get("session_id") or "", 8),
+                   _clean(os.path.basename(os.path.dirname(data.get("transcript_path") or "")), 60), _clean(",".join(sorted(data)), 120),
+                   len(prompt or "")))               # v25a: through log_append, so the file is cut like the other logs
     except Exception:
         pass
 
@@ -613,7 +615,10 @@ HOLD = bool(_C.get("hold_during_dictation", True))
 DICTATION_APPS = tuple(str(a).lower() for a in (_C.get("dictation_apps") or ["wispr flow"]))
 HOLD_MAX = float(_C.get("dictation_hold_max_s") or 300)
 HOLD_SETTLE = 0.6
-HOLD_LOG = os.path.join(CHIME_HOME, "hold_log.txt")       # not %TEMP%/chime: that folder is swept hourly
+# v24y: the folder of the logs this edition writes (play_log.txt, hold_log.txt). Default: the chime home. A person who keeps logs off the system
+# drive sets "log_dir" in config.json. The older logs (attention, text, usage) stay where they are.
+LOG_DIR = os.path.normpath(os.path.expanduser(str(_C.get("log_dir")).strip())) if isinstance(_C.get("log_dir"), str) and str(_C.get("log_dir")).strip() else CHIME_HOME
+HOLD_LOG = os.path.join(LOG_DIR, "hold_log.txt")          # not %TEMP%/chime: that folder is swept hourly
 
 
 def capture_sessions():
@@ -1261,12 +1266,23 @@ def sound_name(key):
     return base or key
 
 
+_PS_LAST = [""]
+
+
+def ps_result():
+    """v24v: how the last ps() call ended, as short text for the play log."""
+    return _PS_LAST[0]
+
+
 def ps(script):
+    _PS_LAST[0] = ""
     try:
-        subprocess.run([PS, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-                       timeout=20, capture_output=True, creationflags=0x08000000)   # CREATE_NO_WINDOW
-    except Exception:
-        pass
+        r = subprocess.run([PS, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+                           timeout=20, capture_output=True, creationflags=0x08000000)   # CREATE_NO_WINDOW
+        err = (r.stderr or b"").decode("utf-8", "replace").strip().replace("\r", " ").replace("\n", " ")[:100]
+        _PS_LAST[0] = "powershell exit %s%s" % (r.returncode, ("; " + err) if (r.returncode and err) else "")
+    except Exception as e:
+        _PS_LAST[0] = "powershell failed: %s" % type(e).__name__
 
 
 def q(s):
@@ -1340,6 +1356,19 @@ VOICE_POOL = _C.get("voice_pool") or [
     "en-KE-ChilembaNeural", "en-NG-AbeoNeural", "en-NG-EzinneNeural", "en-HK-SamNeural"]
 
 
+def _clear_stale_lock(lock, limit=10):
+    """v25a: remove a lock left by a dead process, but read its time a second time just before removing it. When three writers meet one dead lock, the first
+    clears it and takes a fresh one; the others must not remove that fresh one. A lock that is gone or fresh is left alone. Never raises."""
+    try:
+        if time.time() - os.path.getmtime(lock) <= limit:
+            return
+        time.sleep(0.01)
+        if time.time() - os.path.getmtime(lock) > limit:
+            os.remove(lock)
+    except OSError:
+        pass
+
+
 def seat_voice(label):
     """The seat's own neural voice, picked at random the first time it speaks and never reassigned.
     <chime home>/voices.json maps tab title to voice; a new seat prefers a voice no other seat holds."""
@@ -1352,11 +1381,7 @@ def seat_voice(label):
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             break
         except FileExistsError:
-            try:
-                if time.time() - os.path.getmtime(lock) > 10:
-                    os.remove(lock)                  # stale lock from a killed hook
-            except OSError:
-                pass
+            _clear_stale_lock(lock)                  # stale lock from a killed hook (v25a: its time is read again before it goes)
             time.sleep(0.05)
     try:
         try:
@@ -1403,14 +1428,17 @@ def voice_clip(words, voice):
     return None
 
 
-def speak(label):
+def speak(label, phrase=None):
     """Say the session's name after the sounds. Silent when muted or off. In the seat's own neural voice, falling back
-    to the built-in Windows voice."""
-    if SPEAK == "off" or not label:
+    to the built-in Windows voice. v25a: with a phrase ("This is %s. ...") the name is put into it, speak_names off does not silence it (it is an
+    alert, not the name after a sound), and the player's result comes back ("powershell exit 0" when it ran)."""
+    if (SPEAK == "off" and not phrase) or not label:
         return
     words = spoken(label)
     if not words:
         return
+    if phrase:
+        words = phrase % words
     if muted():
         if DRY:
             print("MUTED SAY %s" % words)
@@ -1429,15 +1457,53 @@ def speak(label):
            "$i = 0; while (-not $p.NaturalDuration.HasTimeSpan -and $i -lt 30) { Start-Sleep -Milliseconds 100; $i++ };"
            "$s = 3; if ($p.NaturalDuration.HasTimeSpan) { $s = [Math]::Min(10, $p.NaturalDuration.TimeSpan.TotalSeconds + 0.3) }; Start-Sleep -Seconds $s; $p.Close()"
            % (q(clip), vol))
-        return
+        return ps_result()
     ps("Add-Type -AssemblyName System.Speech; $v = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
        "$v.Rate = 0; $v.Volume = 100; $v.Speak('%s'); $v.Dispose()" % q(words))
+    return ps_result()
+
+
+ASK_VOICE = _C.get("ask_voice") is not False         # v25a: the ask event is a chime and the session's own voice; ask_voice false brings the old ask sound back
+ASK_CHIME = str(_C.get("ask_chime") or "boing")      # the sound before the words (a key of the sound table)
+if ASK_CHIME == "ask":                               # the event itself would play itself again and again
+    ASK_CHIME = "boing"
+ASK_PHRASE = "This is %s. I have a question."
+_ASK_LABEL = [""]                                    # the tab title the voice is keyed on, set by the held process (else the seat)
+
+
+def play_ask():
+    """v25a: the ask event, whose words are "This is <spoken name>. I have a question.":
+    plays a chime, then says the words in the session's own voice, the one its name is spoken in after every other sound. Muted, or the ask event silenced
+    on the soundboard (the event key "ask"), plays nothing. The abandon sound is not touched. One line in the play log, event ask, sound voice."""
+    label = _ASK_LABEL[0] or _SEAT or "a session"
+    if muted():
+        play_note("ask", "MUTED", mute_reason())
+        if DRY:
+            print("MUTED ask (voice)")
+        return
+    if "ask" in (_jload(SILENCE_FILE).get("sounds") or {}):
+        play_note("ask", "SILENCED")
+        if DRY:
+            print("SILENCED ask (voice)")
+        return
+    attn_note("ask")
+    if ASK_CHIME in SOUNDS:
+        play(ASK_CHIME)
+    asked = time.time()
+    done = speak(label, ASK_PHRASE)
+    if DRY:
+        play_note("ask", "PLAY", "dry run, voice")
+        return
+    if done == "powershell exit 0":
+        play_note("ask", "PLAYED", done, asked)
+    else:
+        play_note("ask", "FAILED", done or "no player result", asked)
 
 
 HEADS_FILE = os.path.join(CHIME_HOME, "heads.json")
 NORMAL_VOLUME = 0.5                              # System.Windows.Media.MediaPlayer's own default
 HEAD_GAIN = float(_C.get("head_gain") or 1.2)    # a parley head sounds this much louder
-try:                                             # the person, 2026-11-24: "play the red alert at 150% of normal volume. Same rule for all sessions"
+try:                                             # red alerts play at 150% of normal volume, the same rule for all sessions
     RED_ALERT_GAIN = float(_C.get("red_alert_gain") or 1.5)
 except Exception:
     RED_ALERT_GAIN = 1.5
@@ -1489,26 +1555,141 @@ def ensure_generated(path):
         pass
 
 
+PLAY_LOG = os.path.join(LOG_DIR, "play_log.txt")
+_HELD = [0.0, 0.0]                              # seconds the held process waited for dictation, and for another turn's sounds, before this sound
+
+
+def _clean(s, n):
+    """v24y: one field of a log line: control characters and the column bar become spaces, cut to n characters."""
+    return re.sub(r"[\x00-\x1f\x7f|]", " ", str(s))[:n]
+
+
+def log_seat():
+    """v24y: the seat for a log line: the seat chime already names in the attention log (the seat on the reply's Sound line, or the mid-turn alert's
+    name), kept only when it has the shape of a seat id; otherwise "a session". Never a tab title: for most sessions that is an AI-made summary of what
+    the person asked."""
+    try:
+        s = _ATTN.get("seat") or ""
+        return s if isinstance(s, str) and TEXT_Q_SEAT_RX.match(s) else "a session"
+    except Exception:
+        return "a session"
+
+
+def log_append(path, line, keep=1000, soft=200000, hard=100000):
+    """v24y: append one line to a log. Past `soft` bytes the file is first cut to its last `keep` lines and at most `hard` bytes, written to a temporary
+    file and put in place with os.replace, under path + '.lock' (a lock left by a dead process is cleared after 10 seconds). A writer that cannot take
+    the lock in about 2 seconds only appends: a lost old line is not worth a lost new one. v25a: a cut that fails (the replace refused, a full disk) also only appends,
+    and its temporary file is removed. Never raises."""
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        lock, taken, t0 = path + ".lock", False, time.time()
+        while time.time() - t0 < 2:
+            try:
+                os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                taken = True
+                break
+            except FileExistsError:
+                _clear_stale_lock(lock)
+                time.sleep(0.02)
+            except OSError:
+                break
+        try:
+            if taken and os.path.exists(path) and os.path.getsize(path) > soft:
+                tmp = path + ".tmp%d" % os.getpid()
+                try:
+                    with open(path, "rb") as f:
+                        rows = f.read().splitlines()[-keep:]
+                    size = sum(len(r) + 1 for r in rows)
+                    while rows and size > hard:
+                        size -= len(rows[0]) + 1
+                        rows = rows[1:]
+                    with open(tmp, "wb") as f:
+                        f.write(b"".join(r + b"\n" for r in rows))
+                    os.replace(tmp, path)
+                except Exception:                    # v25a: a failed cut (read, write or replace) is not worth a lost new line, and leaves no temporary file
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+            with open(path, "ab") as f:
+                f.write(line.encode("utf-8", "replace"))
+        finally:
+            if taken:
+                try:
+                    os.remove(lock)
+                except OSError:
+                    pass
+    except Exception:
+        pass
+
+
+def mute_reason():
+    """v24v: why muted() is true, for the play log (the same three tests, in the same order)."""
+    try:
+        if os.path.exists(MUTE_FILE):
+            return "mute file"
+        if zoom_meeting():
+            return "Zoom meeting window"
+        if clocked_out():
+            return "clocked out"
+    except Exception:
+        pass
+    return "unknown"
+
+
+def play_note(key, outcome, why="", when=None):
+    """v24v, v24y: one line in play_log.txt per sound that was asked for: time | seat | event | sound | outcome (why). The time is when the sound was
+    asked for (when), not when the player ended. The seat is log_seat(): a seat id or "a session", never a tab title. No question or reply text is ever
+    passed to it. PLAYED means PowerShell ran and exited 0 (a file the media player cannot open also exits 0); FAILED means it did not. Never raises.
+    Not written in dry-run mode unless CHIME_PLAY_LOG=1. Kept by log_append: cut to its last 1000 lines, at most 100 KB, past 200 KB."""
+    try:
+        if DRY and os.environ.get("CHIME_PLAY_LOG") != "1":
+            return
+        why = _clean(why, 160)
+        if _HELD[0] >= 0.5:
+            why = (why + "; " if why else "") + "held %.1f s for dictation" % _HELD[0]
+        if _HELD[1] >= 0.5:
+            why = (why + "; " if why else "") + "waited %.1f s for another turn's sounds" % _HELD[1]
+        line = "%s | %s | %s | %s | %s%s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(when or time.time())), log_seat(), _clean(key, 30),
+                                              _clean("voice" if (key == "ask" and ASK_VOICE) else sound_name(key), 60), _clean(outcome, 12), (" (%s)" % why) if why else "")
+        log_append(PLAY_LOG, line)
+    except Exception:
+        pass
+
+
 def play(key):
+    if key == "ask" and ASK_VOICE:               # v25a: a chime and the session's own voice
+        play_ask()
+        return
     if muted():
+        play_note(key, "MUTED", mute_reason())
         if DRY:
             print("MUTED %s (%s)" % (key, sound_name(key)))
         return
     if silenced(key):                            # silenced on the soundboard
+        play_note(key, "SILENCED")
         if DRY:
             print("SILENCED %s (%s)" % (key, sound_name(key)))
         return
+    attn_note(key)                               # v24t: it will really sound
     vol = event_volume(key, head_gain(_SEAT))
     if DRY:
+        play_note(key, "PLAY", "dry run")
         print("PLAY %s (%s) vol %s%s" % (key, sound_name(key), vol, " head" if is_head(_SEAT) else ""))
         return
     path = SOUNDS.get(key) or FALLBACK_WAV
     ensure_generated(path)
+    asked = time.time()
     if path.lower().endswith(".mp3") and os.path.exists(path):
         ps("Add-Type -AssemblyName PresentationCore; $p = New-Object System.Windows.Media.MediaPlayer; $p.Open([uri]'%s'); $p.Volume = %s; $p.Play();"
            "$i = 0; while (-not $p.NaturalDuration.HasTimeSpan -and $i -lt 30) { Start-Sleep -Milliseconds 100; $i++ };"
            "$s = 3; if ($p.NaturalDuration.HasTimeSpan) { $s = [Math]::Min(10, $p.NaturalDuration.TimeSpan.TotalSeconds + 0.3) }; Start-Sleep -Seconds $s; $p.Close()"
            % (q(path), vol))
+        done = ps_result()
+        if done == "powershell exit 0":
+            play_note(key, "PLAYED", done, asked)
+        else:
+            play_note(key, "FAILED", done or "no player result", asked)
         return
     try:
         import winsound
@@ -1517,21 +1698,24 @@ def play(key):
             winsound.PlaySound(target, winsound.SND_FILENAME)
         else:
             winsound.Beep(880, 600)
-    except Exception:
-        pass
+        play_note(key, "PLAYED", "winsound", asked)
+    except Exception as e:
+        play_note(key, "FAILED", "winsound: %s" % type(e).__name__, asked)
 
 
-def hold_job(seq, label, say, toasts):
+def hold_job(seq, label, say, toasts, extra=None):
     """Hand the rest of this turn's toasts, sounds and spoken name to a detached process that waits for the
     dictation to end, so the hook returns at once."""
     if DRY:
         print("HELD (dictation) %s%s" % (" ".join(seq), " + name" if say else ""))
         return
     try:
-        job = json.dumps({"seq": list(seq), "label": label or "", "say": bool(say), "toasts": [list(x) for x in toasts]})
+        job = json.dumps(dict({"seq": list(seq), "label": label or "", "say": bool(say), "toasts": [list(x) for x in toasts],
+                               "seat": _ATTN["seat"], "tab": _ATTN["tab"], "keys": [k for k in _ATTN["keys"]]}, **(extra or {})))
         subprocess.Popen([sys.executable, os.path.abspath(__file__), "held", job],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=0x00000008 | 0x00000200, close_fds=True)   # DETACHED_PROCESS | NEW_PROCESS_GROUP
+        _ATTN["keys"] = []                               # v24t: the held process writes this turn's attention line, with the sounds noted so far
     except Exception:
         pass
 
@@ -1541,8 +1725,8 @@ def held_lock():
     The lock is the open file; it is released when this process ends."""
     try:
         import msvcrt
-        os.makedirs(os.path.dirname(HOLD_LOG), exist_ok=True)
-        f = open(os.path.join(os.path.dirname(HOLD_LOG), "held.lock"), "a+")
+        os.makedirs(CHIME_HOME, exist_ok=True)
+        f = open(os.path.join(CHIME_HOME, "held.lock"), "a+")
         t0 = time.time()
         while time.time() - t0 < 120:
             try:
@@ -1557,29 +1741,295 @@ def held_lock():
 
 
 def hold_note(label, seconds, seq, say):
+    """The hold log: one line for a turn that really waited. v24y: the seat column is log_seat() (a seat id or "a session"), never `label`, which is
+    the tab title; trimmed like the play log (log_append)."""
     try:
-        os.makedirs(os.path.dirname(HOLD_LOG), exist_ok=True)
-        with io.open(HOLD_LOG, "a", encoding="utf-8") as f:
-            f.write("%s | held %.1f s | %s | %s%s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), seconds, label or "?",
-                                                      " ".join(seq), " + name" if say else ""))
+        log_append(HOLD_LOG, "%s | held %.1f s | %s | %s%s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), seconds, log_seat(),
+                                                              _clean(" ".join(seq), 80), " + name" if say else ""))
     except Exception:
         pass
 
 
-def run_seq(seq, label="", say=False, toasts=(), held=False):
+# ---- v24t: the attention log -----------------------------------------------------------------------------------------------------------
+# When a session sounds something that needs the person (a decision phrase, MAJOR PROBLEM FOUND, RED ALERT, the question sounds, a blocked or
+# ignored tick), chime writes ONE line: Eastern time to the second, the seat, the sound names that played, the seat's parley address when the
+# parley registry has it. No question text, no topic, no phone. The lines go to <chime home>/attention.jsonl and a page, <chime home>/attention.html,
+# is rewritten after each line: newest first, a chip per work group (the seat name up to its first hyphen), the seat a link to its parley.
+# AGING: a line older than ATTN_KEEP_DAYS days is dropped on the next write, and the file never holds more than ATTN_MAX_LINES lines.
+# TWO WRITERS AT ONCE: the file is read, extended and replaced whole under attention.lock (a lock left by a dead process is cleared after 10
+# seconds); a writer that cannot take the lock in about 2 seconds writes anyway, because a possible lost neighbour line is better than a lost
+# line; the replace is atomic, so the file is always whole. Nothing here can stop a sound or raise into a hook.
+ATTN_LOG = os.path.join(CHIME_HOME, "attention.jsonl")
+ATTN_PAGE = os.path.join(CHIME_HOME, "attention.html")
+ATTN_LOCK = os.path.join(CHIME_HOME, "attention.lock")
+ATTN_KEYS = ("urgent", "important", "red_alert", "questions", "ignored", "abandon", "escalate", "ask")   # a turn that played any of these needs the person
+ATTN_KEEP_DAYS = 7
+ATTN_MAX_LINES = 2000
+ATTN_PAGES = os.path.join(os.path.expanduser("~"), ".threadops", "parley", "pages.json")           # written by the parley compile; optional
+_ATTN = {"keys": [], "seat": "", "tab": ""}
+
+
+def attn_eastern(epoch):
+    """US Eastern wall time to the second, from the UTC epoch alone (no time zone database): 'YYYY-MM-DD HH:MM:SS EST' or 'EDT'.
+    Daylight time runs from the second Sunday of March 02:00 EST to the first Sunday of November 02:00 EDT (the rule since 2007)."""
+    import datetime
+    u = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).replace(tzinfo=None)
+
+    def sunday(month, n):
+        first = datetime.datetime(u.year, month, 1)
+        return first + datetime.timedelta(days=(6 - first.weekday()) % 7 + 7 * (n - 1))
+    dst = sunday(3, 2).replace(hour=7) <= u < sunday(11, 1).replace(hour=6)
+    t = u + datetime.timedelta(hours=-4 if dst else -5)
+    return t.strftime("%Y-%m-%d %H:%M:%S") + (" EDT" if dst else " EST")
+
+
+def attn_clean(s, n):
+    return re.sub(r"[\x00-\x1f\x7f]+", " ", str(s or "")).strip()[:n]
+
+
+def attn_group(seat):
+    """The work group: the seat name up to its first hyphen (PAYROLL-MGR is PAYROLL), else 'other'."""
+    m = re.match(r"^([A-Za-z0-9]+)-[A-Za-z0-9_.-]+$", seat or "")
+    return m.group(1).upper() if m else "other"
+
+
+def attn_parley(seat):
+    """(address, account label) from the parley registry, else ('', ''). Only a claude.ai address is kept."""
+    try:
+        seats = _jload(ATTN_PAGES).get("seats") or {}
+        for k, v in seats.items():
+            if str(k).lower() == str(seat).lower() and isinstance(v, dict):
+                u = str(v.get("open_url") or "")
+                if re.match(r"^https://claude\.ai/[A-Za-z0-9_./-]+$", u):
+                    return u, attn_clean(v.get("account"), 20)
+    except Exception:
+        pass
+    return "", ""
+
+
+def attn_lock_take():
+    try:
+        os.makedirs(CHIME_HOME, exist_ok=True)
+        for _ in range(20):
+            try:
+                os.close(os.open(ATTN_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return True
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(ATTN_LOCK) > 10:
+                        os.remove(ATTN_LOCK)
+                        continue
+                except OSError:
+                    pass
+                time.sleep(0.1)
+    except Exception:
+        pass
+    return False
+
+
+def attn_lock_free():
+    try:
+        os.remove(ATTN_LOCK)
+    except OSError:
+        pass
+
+
+def attn_note(key):
+    """Called by play() once a sound is really going to sound (not muted, not silenced). In dry-run mode nothing is noted unless CHIME_ATTN_TEST=1."""
+    if DRY and os.environ.get("CHIME_ATTN_TEST") != "1":
+        return
+    _ATTN["keys"].append(key)
+
+
+def attn_read():
+    rows = []
+    try:
+        with io.open(ATTN_LOG, encoding="utf-8") as fh:
+            for ln in fh:
+                try:
+                    r = json.loads(ln)
+                    if isinstance(r, dict) and isinstance(r.get("e"), (int, float)):
+                        rows.append(r)
+                except Exception:
+                    continue
+    except Exception:
+        pass
+    return rows
+
+
+def attn_replace(path, text):
+    tmp = path + ".%d.tmp" % os.getpid()
+    try:
+        os.makedirs(CHIME_HOME, exist_ok=True)
+        with io.open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+        return True
+    except Exception:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
+        return False
+
+
+def attn_flush(label):
+    """End of one run_seq: if this turn played a sound that needs the person, write its one line. Never raises."""
+    keys, seat, tab = _ATTN["keys"], _ATTN["seat"], _ATTN["tab"]
+    _ATTN["keys"] = []
+    if not any(k in ATTN_KEYS for k in keys):
+        return
+    try:
+        now = time.time()
+        names = []
+        for k in keys:
+            n = attn_clean(sound_name(k), 40)
+            if n and (not names or names[-1] != n):
+                names.append(n)
+        seat = attn_clean(seat, 60) or "a session"                   # never the tab title: a reply with no Sound line is "a session"
+        url, acct = attn_parley(seat)
+        tab = attn_clean(tab, 80)                                    # only a CUSTOM tab title (set by the decision hook); the AI-made title is a topic summary
+        row = {"e": int(now), "t": attn_eastern(now), "seat": seat, "group": attn_group(seat), "sounds": names, "parley": url, "acct": acct}
+        if tab and tab.lower() != seat.lower():
+            row["tab"] = tab
+        got = attn_lock_take()
+        try:
+            rows = [r for r in attn_read() if now - float(r["e"]) < ATTN_KEEP_DAYS * 86400]
+            rows.append(row)
+            rows = rows[-ATTN_MAX_LINES:]
+            attn_replace(ATTN_LOG, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+            attn_replace(ATTN_PAGE, attn_page(rows))
+        finally:
+            if got:
+                attn_lock_free()
+    except Exception:
+        pass
+
+
+ATTN_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="20"><title>Who called me</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1b;--mut:#6b6a66;--line:#dcdad4;--acc:#b3261e;--chip:#ece9e2;--on:#1d1d1b;--onink:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#171716;--card:#222220;--ink:#ecebe6;--mut:#a09f98;--line:#383733;--acc:#ff8a80;--chip:#2e2d2a;--on:#ecebe6;--onink:#171716}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,Segoe UI,sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0 0 4px}p.sub{margin:0 0 12px;color:var(--mut)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px;align-items:center}
+button.chip,input{font:inherit;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:4px 12px;cursor:pointer}
+button.chip[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:var(--on)}
+input{border-radius:8px;cursor:text;min-width:180px}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{cursor:pointer;color:var(--mut);font-weight:600;user-select:none}tr:last-child td{border-bottom:0}
+.snd{display:inline-block;margin:0 4px 0 0;padding:1px 8px;border-radius:999px;background:var(--chip)}.red{color:var(--acc);font-weight:600}
+a{color:inherit}.age{color:var(--mut)}.none{padding:20px;color:var(--mut)}
+</style></head><body><main>
+<h1>Who called me</h1><p class="sub">Every time a session played a sound that needs you. Newest first, Eastern time. This page is rewritten with each sound and reloads itself every 20 seconds. Lines older than 7 days drop off.</p>
+<div class="bar" id="chips"></div><div class="bar"><input id="q" placeholder="Filter by seat or sound" aria-label="Filter"></div>
+<div class="wrap"><table><thead><tr><th data-k="e">Time (ET)</th><th data-k="age">Ago</th><th data-k="seat">Seat</th><th data-k="group">Group</th><th data-k="sounds">Sound</th></tr></thead><tbody id="rows"></tbody></table><div class="none" id="none" hidden>Nothing yet: no session has needed you in the last 7 days.</div></div>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+(function(){
+var rows=[];try{rows=JSON.parse(document.getElementById('data').textContent)}catch(e){}
+var group=(location.hash||'').replace('#','')||'All',sk='e',sd=-1,q='';
+function ago(e){var s=Math.max(0,Math.floor(Date.now()/1000-e));if(s<90)return s+' s';if(s<5400)return Math.round(s/60)+' min';if(s<172800)return Math.round(s/3600)+' h';return Math.round(s/86400)+' d'}
+function el(t,c,x){var n=document.createElement(t);if(c)n.className=c;if(x!=null)n.textContent=x;return n}
+function render(){
+ var gs={};rows.forEach(function(r){gs[r.group]=(gs[r.group]||0)+1});
+ var cb=document.getElementById('chips');cb.textContent='';
+ ['All'].concat(Object.keys(gs).sort()).forEach(function(g){var b=el('button','chip',g+' ('+(g==='All'?rows.length:gs[g])+')');b.setAttribute('aria-pressed',String(g===group));
+  b.onclick=function(){group=g;location.hash=g;render()};cb.appendChild(b)});
+ var f=rows.filter(function(r){var t=(r.seat+' '+(r.tab||'')+' '+r.sounds.join(' ')).toLowerCase();return (group==='All'||r.group===group)&&t.indexOf(q)>=0});
+ f.sort(function(a,b){var x=sk==='age'?a.e:(sk==='sounds'?a.sounds.join(' '):a[sk]),y=sk==='age'?b.e:(sk==='sounds'?b.sounds.join(' '):b[sk]);
+  if(sk==='age'){return (x-y)*(-sd)}return (x<y?-1:x>y?1:0)*sd});
+ var tb=document.getElementById('rows');tb.textContent='';
+ f.forEach(function(r){var tr=document.createElement('tr');tr.appendChild(el('td',null,r.t));tr.appendChild(el('td','age',ago(r.e)));
+  var td=document.createElement('td');
+  if(r.parley&&/^https:\\/\\/claude\\.ai\\//.test(r.parley)){var a=el('a',null,r.seat);a.href=r.parley;a.target='_blank';a.rel='noopener';td.appendChild(a);if(r.acct)td.appendChild(el('span','age',' ('+r.acct+')'))}
+  else{td.appendChild(el('span',null,r.seat))}
+  if(r.tab){td.appendChild(el('div','age',r.tab))}
+  tr.appendChild(td);tr.appendChild(el('td',null,r.group));
+  var sd2=document.createElement('td');r.sounds.forEach(function(s){sd2.appendChild(el('span','snd'+(s==='redalert'?' red':''),s))});tr.appendChild(sd2);tb.appendChild(tr)});
+ document.getElementById('none').hidden=f.length>0;
+}
+document.getElementById('q').oninput=function(){q=this.value.toLowerCase();render()};
+Array.prototype.forEach.call(document.querySelectorAll('th'),function(h){h.onclick=function(){var k=h.getAttribute('data-k');if(sk===k){sd=-sd}else{sk=k;sd=(k==='e'||k==='age')?-1:1}render()}});
+render();
+})();
+</script></body></html>
+"""
+
+
+def attn_page(rows):
+    """The whole page as one string: the rows embedded as JSON (with < written \\u003c so no row can close the script tag)."""
+    data = json.dumps([dict(r, sounds=[str(s) for s in (r.get("sounds") or [])]) for r in sorted(rows, key=lambda r: -float(r["e"]))],
+                      ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return ATTN_HTML.replace("__DATA__", data)
+
+
+def attn_cli(args):
+    """`chime.py attention list [--group G] [--n N]` | `page` (prints the page path) | `open` (opens it in the default browser)."""
+    sub = args[0] if args else "list"
+    if sub == "page":
+        if not os.path.exists(ATTN_PAGE):
+            attn_replace(ATTN_PAGE, attn_page(attn_read()))
+        print(ATTN_PAGE)
+        return 0
+    if sub == "open":
+        if not os.path.exists(ATTN_PAGE):
+            attn_replace(ATTN_PAGE, attn_page(attn_read()))
+        try:
+            os.startfile(ATTN_PAGE)
+        except Exception as e:
+            print("could not open: %s" % e.__class__.__name__)
+            return 1
+        print("opened", ATTN_PAGE)
+        return 0
+    if sub == "list":
+        g, n = "", 20
+        i = 1
+        while i < len(args):
+            if args[i] == "--group" and i + 1 < len(args):
+                g, i = args[i + 1].upper(), i + 2
+            elif args[i] == "--n" and i + 1 < len(args):
+                try:
+                    n = max(1, min(int(args[i + 1]), 500))
+                except ValueError:
+                    pass
+                i += 2
+            else:
+                i += 1
+        rows = [r for r in attn_read() if not g or str(r.get("group")) == g]
+        rows.sort(key=lambda r: -float(r["e"]))
+        if not rows:
+            print("no attention lines%s" % (" for group " + g if g else ""))
+            return 0
+        for r in rows[:n]:
+            print("%s | %s | %s%s" % (r.get("t"), r.get("seat"), " + ".join(r.get("sounds") or []), (" | " + r["parley"]) if r.get("parley") else ""))
+        return 0
+    print("usage: chime.py attention list [--group G] [--n N] | page | open")
+    return 2
+
+
+def _run_seq_body(seq, label="", say=False, toasts=(), held=False):
     """Show a turn's toasts, play its sounds, then say its name. In a hook (held False) a dictation in progress
     hands whatever is left to the detached held process. In that process (held True) each step waits for the
     dictation to end first."""
     seq, toasts = list(seq), list(toasts)
     if held:
         waited = hold_for_dictation()
+        t_lock = time.time()
         lock = held_lock()
+        _HELD[1] = time.time() - t_lock      # v24y: the wait behind other turns' sounds, which the play log now says
         waited += hold_for_dictation()
-        hold_note(label, waited, seq, say)
+        if waited >= 0.5:                            # v24x: a line only for a turn that really waited for dictation
+            hold_note(label, waited, seq, say)
+        _HELD[0] = waited                    # v24v: the play log says how long this turn waited
         for title, body in toasts:
             toast(title, body)
         for s in seq:
-            hold_for_dictation()
+            _HELD[0] += hold_for_dictation()   # v24y: a dictation that began between two sounds of one turn counts too
             play(s)
         if say:
             hold_for_dictation()
@@ -1604,6 +2054,14 @@ def run_seq(seq, label="", say=False, toasts=(), held=False):
         speak(label)
 
 
+def run_seq(seq, label="", say=False, toasts=(), held=False):
+    """v24t: run_seq's work (_run_seq_body), then the attention line for the turn when a sound that needs the person played."""
+    try:
+        _run_seq_body(seq, label, say, toasts, held)
+    finally:
+        attn_flush(label)
+
+
 def last_assistant_text(transcript_path):
     try:
         with open(transcript_path, "rb") as f:
@@ -1616,6 +2074,8 @@ def last_assistant_text(transcript_path):
         try:
             e = json.loads(line)
         except Exception:
+            continue
+        if not isinstance(e, dict):                  # v24x: valid JSON that is not an object (a number, null, a list)
             continue
         if e.get("type") != "assistant":
             continue
@@ -1647,6 +2107,8 @@ def turn_origin(transcript_path):
                 e = json.loads(line)
             except Exception:
                 continue
+            if not isinstance(e, dict):              # v24x
+                continue
             if e.get("type") != "user":
                 continue
             c = (e.get("message") or {}).get("content")
@@ -1666,6 +2128,8 @@ def turn_origin(transcript_path):
                 return "peer"
             if kind == "human":
                 return "human"
+            if kind in ("task-notification", "sdk"):   # v24x: a background task's notice or a headless run is not the person typing
+                return "system"
             if e.get("isMeta"):
                 continue
             return "human"
@@ -1749,6 +2213,8 @@ def transcript_facts(transcript_path):
                 try:
                     e = json.loads(data[a:b if b >= 0 else len(data)].decode("utf-8", "replace"))
                 except Exception:
+                    continue
+                if not isinstance(e, dict):          # v24x
                     continue
                 if e.get("type") == "custom-title" and e.get("customTitle"):
                     facts["custom"] = e["customTitle"]
@@ -2156,6 +2622,63 @@ def ra_learned(alerts):
             [ra_item(a) for _, a in rows if a["verdict"] == "not_merited"][:6])
 
 
+# The person ruled that a kind of alert they already ruled merited stops asking them for a verdict on each new alert.
+RA_COVER_DAYS = 30                               # a ruling by the person covers later alerts of its kind for this many days (by the ruling date)
+RA_COVERED_STAGE = "info"                        # the stage the covered card carries: the parley skill shows it as For information and skips its checks
+RA_COVERED_STATUS = "info"                       # the status for a covered card (empty = the stage word, and only on a card that carries a status)
+RA_ASKING_FIELDS = ("question", "dflt")          # fields a seat adds to a card that can still ask the person for the verdict
+RA_DEFAULT_ASK = "Did this merit a red alert?"   # how the default question card starts
+RA_COVERED_ASK = ("For your information, no answer needed. This kind is covered by your ruling of %s (merited, %s). "
+                  "You can still rule on it here.")
+
+
+def ra_by_is_him(by):
+    """True when verdict_by begins with the person's name as this installation records it (itext ra_default_by), case ignored, and the name is
+    followed by nothing, a space, or one of ( , : ; (so a relay note after the name still counts; a seat name or a longer word does not)."""
+    name, by = (itext("ra_default_by") or "").strip().lower(), ra_txt(by, 80).strip().lower()
+    if not name or not by.startswith(name):
+        return False
+    return len(by) == len(name) or by[len(name)] in " (,:;"
+
+
+def ra_cover_for(kind, rows, now):
+    """(ruling row, '') when an alert of this exact kind is covered by the person's ruling, else (None, the reason). Covered means: the person ruled this
+    kind with a merited verdict whose verdict_by begins with the person's name (see ra_by_is_him; an example the person gave counts), NO verdict of not merited stands on the
+    kind under any name or none (a verdict with no name can be the person's own: counting it as a block can only keep asking them), and the newest merited
+    ruling is dated today or earlier and is not more than RA_COVER_DAYS days old by its own date (not the alert's)."""
+    ks = [a for a in rows if ra_slug(a.get("kind")) == kind and a.get("verdict") in ("merited", "not_merited")]
+    if any(a.get("verdict") == "not_merited" for a in ks):
+        return None, "a not-merited verdict stands on this kind (under any name, or none)"
+    rs = [a for a in ks if ra_by_is_him(a.get("verdict_by"))]
+    if not rs:
+        return None, "no ruling by the person on this kind"
+    newest = max(enumerate(rs), key=lambda p: (ra_ts(p[1], "verdict_at"), p[0]))[1]
+    d = ra_parse(newest.get("verdict_at") or "")
+    if d is None:
+        return None, "the ruling has no date"
+    days = (now.astimezone().date() - d.astimezone().date()).days
+    if days < 0:
+        return None, "the newest ruling is dated %d days ahead (a ruling dated in the future does not cover)" % -days
+    if days > RA_COVER_DAYS:
+        return None, "the newest ruling is %d days old (a ruling covers %d days)" % (days, RA_COVER_DAYS)
+    return newest, ""
+
+
+def ra_make_covered(card, rec):
+    """Turn a card dict into the information variant for a covered alert (in place)."""
+    card["important"] = False
+    card["urgent"] = False
+    if RA_COVERED_STAGE:
+        card["stage"] = RA_COVERED_STAGE
+    if RA_COVERED_STATUS:
+        card["status"] = RA_COVERED_STATUS
+    elif "status" in card and RA_COVERED_STAGE:
+        card["status"] = RA_COVERED_STAGE            # the compile reads status first: a card that carries one must not keep "open"
+    card["ask"] = RA_COVERED_ASK % (rec.get("covered_on") or "?", rec.get("covered_by") or "?")
+    card["steps"] = []
+    return card
+
+
 def ra_paragraph():
     """The RED ALERT paragraph for the prompt hook: what it is, how to fire, and what the person has ruled. Under 1,200
     characters; the oldest rulings are dropped first when the lists would not fit. With an empty log the two list
@@ -2204,7 +2727,7 @@ RA_USAGE = ("usage: chime.py redalert check --kind <slug> [--words \"..\"] | fir
             "--kind <slug> --title \"..\" --why \"..\" --verdict merited|not_merited [--seat <SEAT>] [--evidence \"..\"] "
             "[--by \"..\"] [--when <ISO>] | text-check | text-test --approved-by \"<name>\" | text-send --seat <SEAT> [--kind question|blocked|urgent|important] "
             "[--line \"..\"] [--link <https url>] [--request-key <token>] [--require-request-key] | "
-            "text-withdraw --seat <SEAT> --request-key <token>")
+            "text-withdraw --seat <SEAT> --request-key <token> | cover --id <id>")
 
 
 def ra_main(argv):
@@ -2228,6 +2751,8 @@ def ra_main(argv):
         if sub == "text-send":
             return ra_cmd_text_send(ra_args(rest, ("--seat", "--kind", "--line", "--link", "--request-key"),
                                             ("--require-request-key",)))
+        if sub == "cover":
+            return ra_cmd_cover(ra_args(rest, ("--id",)))
         if sub == "text-withdraw":
             return ra_cmd_text_withdraw(ra_args(rest, ("--seat", "--request-key")))
         if sub == "card":
@@ -2681,22 +3206,30 @@ def text_q_hold(key, seat, link, tag, until):
 
 
 TEXT_Q_FLIGHT = os.path.join(CHIME_HOME, "text_flight.json")
-TEXT_Q_FLIGHT_SECS = 180                          # a digest send that has not reported back in 3 minutes is treated as finished
+TEXT_Q_FLIGHT_SECS = 180                          # a digest send that has not reported back in 3 minutes is no longer called in flight
+TEXT_Q_FLIGHT_KEEP_SECS = 86400                   # v24p: but its record (with what was withdrawn) is kept until its send reports back, or a day
 
 
 def text_q_flight_read():
-    """The digests being sent right now: {id: {"ts", "keys" (repeat-key hashes), "withdrawn" (hashes)}}. Entries older than
-    TEXT_Q_FLIGHT_SECS or malformed are dropped. Call under the lock."""
+    """The digest records: {id: {"ts", "keys" (repeat-key hashes), "withdrawn" (hashes)}}. v24p: a record stays until its own digest
+    reports back (text_q_flight_drop) or TEXT_Q_FLIGHT_KEEP_SECS have passed, so a send that returns late still finds what was withdrawn
+    while it was out, and a writer of this file never loses another digest's record. Whether a digest is still IN FLIGHT is a separate
+    question (text_q_flight_live). Malformed records are dropped. Call under the lock."""
     now = time.time()
     out = {}
     for fid, e in text_q_read(TEXT_Q_FLIGHT).items():
         try:
-            if isinstance(e, dict) and 0 <= now - float(e.get("ts", 0)) < TEXT_Q_FLIGHT_SECS and isinstance(e.get("keys"), list):
+            if isinstance(e, dict) and abs(now - float(e.get("ts", 0))) < TEXT_Q_FLIGHT_KEEP_SECS and isinstance(e.get("keys"), list):
                 out[str(fid)] = {"ts": float(e["ts"]), "keys": [str(k) for k in e["keys"]],
                                  "withdrawn": [str(k) for k in (e.get("withdrawn") or [])]}
         except Exception:
             continue
     return out
+
+
+def text_q_flight_live(e):
+    """True when this digest record was sent inside the last TEXT_Q_FLIGHT_SECS, so a withdrawal calls it in flight (exit 4)."""
+    return 0 <= time.time() - e["ts"] < TEXT_Q_FLIGHT_SECS
 
 
 def text_q_flight_add(held):
@@ -2723,13 +3256,13 @@ def text_q_withdraw(seat, rk):
         return 5, "TEXT withdraw: not committed: the question state is busy"
     try:
         flights = text_q_flight_read()
-        out = [fid for fid, e in flights.items() if key in e["keys"]]
+        out = [fid for fid, e in flights.items() if key in e["keys"] and text_q_flight_live(e)]
         held = text_q_read(TEXT_Q_HELD)
         removed = key in held
         marked = False
-        for fid in out:
-            if key not in flights[fid]["withdrawn"]:
-                flights[fid]["withdrawn"].append(key)
+        for fid, e in flights.items():                 # v24p: a record past the in-flight window is marked too, for a send that returns late
+            if key in e["keys"] and key not in e["withdrawn"]:
+                e["withdrawn"].append(key)
                 marked = True
         if marked and not text_q_write(TEXT_Q_FLIGHT, flights):
             return 5, "TEXT withdraw: not committed: the digest record cannot be written"
@@ -2773,10 +3306,12 @@ def text_q_flush(cfg):
                 return "TEXT dry run: would send one digest for %d held" % len(held)
             fid = text_q_flight_add(held)              # v24k: so a withdrawal that arrives while this digest is out can be told the truth
             if not fid:
+                text_log("held digest | not sent: the digest record cannot be written (%d held, kept)" % len(held))   # v24s
                 return ""
             if not (text_q_write(TEXT_Q_HELD, {})
                     and text_q_write(TEXT_Q_COUNT, {"date": time.strftime("%Y-%m-%d"), "count": text_q_today() + 1})):
                 text_q_flight_drop(fid)
+                text_log("held digest | not sent: the held list cannot be cleared (%d held, kept)" % len(held))      # v24s
                 return ""
         finally:
             text_q_lock_free()
@@ -2796,17 +3331,23 @@ def text_q_flush(cfg):
             cl = text_q_clean(cfg.get("link"), 300)
             link = cl if (cl.startswith("https://") and " " not in cl) else ""
         ok, why = text_post(base, topic, "QUESTIONS WAITING: %d" % n, body + ("\n" + link if link else ""), link, "default")
-        if text_q_lock_take():                         # forget the flight; after a failure give back the entries and the count
-            try:
-                gone = text_q_flight_drop(fid)
-                if not ok:
-                    back = text_q_read(TEXT_Q_HELD)
-                    back.update({k: v for k, v in held.items() if k not in gone})      # a withdrawn question is never put back
-                    text_q_write(TEXT_Q_HELD, back)
-                    text_q_write(TEXT_Q_COUNT, {"date": time.strftime("%Y-%m-%d"), "count": max(0, text_q_today() - 1)})
-            finally:
+        # When the lock stays busy after the send this puts the state back WITHOUT it. Three honest limits:
+        # (a) a writer that already read the empty held list and writes after this put-back can lose the put-back questions again (never worse than v24r);
+        # (b) in that window the flight record is dropped without the lock, so a withdrawal landing then can lose its mark;
+        # (c) the wait after a send with the lock busy is about 4.1 seconds inside a hook, up from about 2.0.
+        locked = text_q_lock_take() or text_q_lock_take()   # v24s: two tries (about 4 seconds); before, one failed try dropped every held question
+        try:                                           # forget the flight; after a failure give back the entries and the count
+            gone = text_q_flight_drop(fid)
+            if not ok:
+                back = text_q_read(TEXT_Q_HELD)
+                back.update({k: v for k, v in held.items() if k not in gone})          # a withdrawn question is never put back
+                text_q_write(TEXT_Q_HELD, back)
+                text_q_write(TEXT_Q_COUNT, {"date": time.strftime("%Y-%m-%d"), "count": max(0, text_q_today() - 1)})
+        finally:
+            if locked:
                 text_q_lock_free()
-        text_log("held digest | %s (%d held)" % (("sent (%s)" % why) if ok else "not sent: " + why, n))
+        text_log("held digest | %s (%d held)%s" % (("sent (%s)" % why) if ok else "not sent: " + why, n,
+                                                   "" if locked else "; the lock was busy, state updated without it"))
         return "TEXT digest sent" if ok else "TEXT digest not sent: " + why
     except Exception as e:
         return "TEXT digest not sent: %s" % e.__class__.__name__
@@ -2948,6 +3489,8 @@ def text_ask_seat(transcript_path):
             e = json.loads(line)
         except Exception:
             continue
+        if not isinstance(e, dict):                  # v24x
+            continue
         if e.get("type") != "assistant":
             continue
         for c in (e.get("message") or {}).get("content") or []:
@@ -2983,6 +3526,239 @@ def text_ask(mode, data, tp):
         return ""
     except Exception:
         return ""
+
+
+GATE_CHECK = _C.get("ask_gate_check") is not False   # v25c: on by default again, and only for a session that started after the gate was registered (v25b had it off)
+
+
+def account_home():
+    """v25a: <home> of <home>/skills/chime/scripts/chime.py (the account home this copy is installed in); '' for a copy in any other place."""
+    try:
+        p = os.path.abspath(__file__).replace(chr(92), "/").split("/")
+        if len(p) >= 5 and p[-2] == "scripts" and p[-3] == "chime" and p[-4] == "skills":
+            return "/".join(p[:-4])
+    except Exception:
+        pass
+    return ""
+
+
+def gate_registered(home):
+    """v25a: True when <home>/settings.json registers relay-baton/scripts/ask_gate.py as a PreToolUse hook whose matcher names AskUserQuestion. Reads the file,
+    writes nothing; a file that is missing or cannot be read is False."""
+    try:
+        with open(os.path.join(home, "settings.json"), "rb") as fh:
+            d = json.loads(fh.read().decode("utf-8-sig"))
+        for ent in (d.get("hooks") or {}).get("PreToolUse") or []:
+            if not isinstance(ent, dict) or "AskUserQuestion" not in str(ent.get("matcher") or ""):
+                continue
+            for h in ent.get("hooks") or []:
+                if isinstance(h, dict) and "relay-baton/scripts/ask_gate.py" in (str(h.get("command") or "") + " " + " ".join(str(a) for a in (h.get("args") or []))).replace(chr(92), "/"):
+                    return True
+    except Exception:
+        return False
+    return False
+
+
+def gate_registered_at(home):
+    """v25c: when the gate was registered in this account home, as epoch seconds: the stamp in the name of the newest <home>/settings.json.pre-askgate-YYYYMMDD-HHMMSS backup (the one the
+    registering edit leaves beside settings.json; local time). None when there is no such backup or the folder cannot be read. Never raises."""
+    try:
+        best = None
+        for n in os.listdir(home):
+            m = re.match(r"^settings\.json\.pre-askgate-(\d{8})-(\d{6})$", n)
+            if m:
+                try:
+                    ts = time.mktime(time.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S"))
+                except (ValueError, OverflowError):        # a name that is not a real date is skipped, it does not spoil the others
+                    continue
+                best = ts if best is None or ts > best else best
+        return best
+    except Exception:
+        return None
+
+
+def session_started(tp):
+    """v25c: when this session's transcript begins, as epoch seconds: the first "timestamp" in its first 200 lines (an ISO stamp with a zone). None when the file cannot be read or shows none.
+    A session resumed in a new process keeps its old transcript, so it looks older than it is; that errs on the side of not consulting the gate. Never raises."""
+    try:
+        import datetime
+        with open(tp, "rb") as f:
+            head = f.read(1 << 20).splitlines()[:200]
+        for line in head:
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            ts = e.get("timestamp") if isinstance(e, dict) else None
+            if isinstance(ts, str) and ts:
+                d = datetime.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                if d.tzinfo is not None:
+                    return d.timestamp()
+        return None
+    except Exception:
+        return None
+
+
+def _proc_table():
+    """v25c: {pid: (parent pid, exe name in lower case, start time as epoch seconds or None)} for every process, from one Windows toolhelp snapshot and GetProcessTimes
+    (plain ctypes, read only, a few milliseconds). {} on any other system or on any error. Never raises."""
+    tab = {}
+    try:
+        if os.name != "nt":
+            return {}
+        import ctypes
+        import ctypes.wintypes as w
+
+        class PE(ctypes.Structure):
+            _fields_ = [("dwSize", w.DWORD), ("cntUsage", w.DWORD), ("th32ProcessID", w.DWORD), ("th32DefaultHeapID", ctypes.c_void_p), ("th32ModuleID", w.DWORD),
+                        ("cntThreads", w.DWORD), ("th32ParentProcessID", w.DWORD), ("pcPriClassBase", ctypes.c_long), ("dwFlags", w.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+
+        k = ctypes.windll.kernel32
+        k.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+        k.CreateToolhelp32Snapshot.argtypes = [w.DWORD, w.DWORD]
+        k.Process32FirstW.argtypes = [ctypes.c_void_p, ctypes.POINTER(PE)]
+        k.Process32NextW.argtypes = [ctypes.c_void_p, ctypes.POINTER(PE)]
+        k.OpenProcess.restype = ctypes.c_void_p
+        k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+        k.GetProcessTimes.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+        k.CloseHandle.argtypes = [ctypes.c_void_p]
+        snap = k.CreateToolhelp32Snapshot(2, 0)
+        if not snap or snap == ctypes.c_void_p(-1).value:
+            return {}
+        rows = []
+        pe = PE()
+        pe.dwSize = ctypes.sizeof(PE)
+        ok = k.Process32FirstW(snap, ctypes.byref(pe))
+        while ok:
+            rows.append((pe.th32ProcessID, pe.th32ParentProcessID, pe.szExeFile.lower()))
+            ok = k.Process32NextW(snap, ctypes.byref(pe))
+        k.CloseHandle(snap)
+
+        def started(pid):
+            h = k.OpenProcess(0x1000, False, pid)
+            if not h:
+                return None
+            c, e, a, b = w.FILETIME(), w.FILETIME(), w.FILETIME(), w.FILETIME()
+            r = k.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(a), ctypes.byref(b))
+            k.CloseHandle(h)
+            return (((c.dwHighDateTime << 32) | c.dwLowDateTime) / 1e7 - 11644473600) if r else None
+
+        for pid, ppid, name in rows:
+            tab[pid] = (ppid, name, started(pid))
+        return tab
+    except Exception:
+        return {}
+
+
+def claude_started(table=None, pid=None):
+    """v25c: when the claude process that runs this hook started, as epoch seconds: the creation time of the nearest ancestor of this process whose image is claude.exe.
+    A session reads its hooks when its PROCESS starts, so this (not the first line of a transcript, which a process that starts a second conversation also writes new) says whether the gate
+    runs there. None when no such ancestor is found, the parent chain is broken, a parent started after its child (a reused process number) or the time cannot be read: not asked.
+    `table` and `pid` are for tests (the shape _proc_table gives, and the process to start from). With CHIME_DRY_RUN=1 the variable CHIME_PROC_START (epoch seconds, or "none") stands in for the lookup, for tests only. Never raises."""
+    try:
+        if table is None and DRY and os.environ.get("CHIME_PROC_START"):
+            v = os.environ["CHIME_PROC_START"].strip().lower()
+            return None if v == "none" else float(v)
+        tab = table if table is not None else _proc_table()
+        me = os.getpid() if pid is None else pid
+        cur, seen = tab.get(me), {me}
+        while cur:
+            ppid = cur[0]
+            if ppid in seen or ppid not in tab:
+                return None
+            par = tab[ppid]
+            if par[2] is None or (cur[2] is not None and par[2] > cur[2]):
+                return None
+            if par[1] == "claude.exe":
+                return par[2]
+            seen.add(ppid)
+            cur = par
+        return None
+    except Exception:
+        return None
+
+
+def gate_refused(data):
+    """v25a: True when this home's question-dialog gate would refuse this dialog, so chime makes no ask
+    sound and sends no ask text for a dialog that never opens. Only where <home>/settings.json registers the gate: the gate file is loaded by its path and its decide(payload)
+    is called with the hook payload as received (a reason string means refused, None means the dialog opens). Nothing is written, not even bytecode beside the gate's file.
+    Not registered, the file missing, any error: False, so the sound plays as before. Limit: a session started before the gate was registered has no gate until it restarts,
+    while the settings already name it, so chime would stay silent on a dialog that DOES open there. That is why (v25c) the gate is asked only for a session that started at least two
+    minutes after the registration (gate_registered_at, session_started) AND the claude process running it started at least two minutes after it too (claude_started: a process reads its hooks when
+    it starts, and one process can begin a second transcript); anything it cannot tell means not asked."""
+    try:
+        if not GATE_CHECK:
+            return False
+        home = account_home()
+        if not home or not gate_registered(home):
+            return False
+        reg, began = gate_registered_at(home), session_started(str((data or {}).get("transcript_path") or ""))
+        if reg is None or began is None or began < reg + 120:    # v25c: a session that started before the registration has no gate, so its dialog opens whatever decide() says
+            return False
+        ps = claude_started()                                    # v25c: the gate runs only in a PROCESS that started after the registration; an old process that begins a new transcript has none
+        if ps is None or ps < reg + 120:
+            return False
+        path = os.path.join(home, "skills", "relay-baton", "scripts", "ask_gate.py")
+        if not os.path.isfile(path):
+            return False
+        import importlib.util
+        keep = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
+        try:
+            spec = importlib.util.spec_from_file_location("_chime_ask_gate", path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        finally:
+            sys.dont_write_bytecode = keep
+        reason = mod.decide(dict(data or {}))
+        return isinstance(reason, str) and bool(reason)
+    except Exception:
+        return False
+
+
+def ask_names(tp):
+    """v24x: (seat, tab) for an ask sound: the seat on the newest closing Sound line of the transcript, else ''; a custom tab title only. Each lookup is
+    guarded by itself, so a transcript that cannot be read never costs the sound. Never raises."""
+    seat, tab = "", ""
+    try:
+        if tp:
+            seat, _link = text_ask_seat(tp)
+    except Exception:
+        seat = ""
+    try:
+        if tp:
+            tab = str(transcript_facts(tp).get("custom") or "")
+    except Exception:
+        tab = ""
+    return seat, tab
+
+
+def ask_label(tp, sid=""):
+    """v25a: the tab title the session's voice is keyed on (the label every other sound speaks the name by); '' when it cannot be found. Never raises."""
+    try:
+        return session_label(sid or "", last_assistant_text(tp) if tp else "", tp or "")
+    except Exception:
+        return ""
+
+
+def ask_sound(tp, sid=""):
+    """v24u: an AskUserQuestion is opening. Hand the "ask" sound to a detached process (the hook is async with a 10 second limit and a sound can be
+    longer) that runs it through run_seq(held=True): the dictation hold, mute and silence checks, and the attention line all apply, as for every other
+    sound that needs the person. The seat is the one named on the newest closing Sound line of the transcript (else "a session"); the tab is a custom
+    title only. In dry-run mode run_seq runs here so a test sees PLAY, MUTED or SILENCED. Never raises."""
+    global _SEAT
+    try:
+        if not DRY:                                  # v24x: handed off first; the held process reads the transcript for the seat and the tab title
+            hold_job(["ask"], "", False, [], {"tp": tp or "", "sid": sid or ""})
+            return
+        seat, tab = ask_names(tp)
+        _SEAT = seat
+        _ATTN["seat"] = seat
+        _ATTN["tab"] = tab
+        _ASK_LABEL[0] = ask_label(tp, sid)
+        run_seq(["ask"], seat, False)
+    except Exception:
+        pass
 
 
 def ra_cmd_text_send(o):
@@ -3153,6 +3929,10 @@ def ra_cmd_fire(o):
         if worse:
             rec["worse"] = worse
             rec["worse_than"] = prior[0]["id"] if prior else ""
+        else:                                    # v24o: covered by the person's ruling on this kind (read under the lock fire already holds)
+            cov, _why = ra_cover_for(kind, ra_read(), now)
+            if cov:
+                rec["covered_by"], rec["covered_ruling"], rec["covered_on"] = cov["id"], "merited", ra_date(cov, "verdict_at")
         ra_append(rec)
     finally:
         ra_unlock(lock)
@@ -3164,6 +3944,9 @@ def ra_cmd_fire(o):
         ra_seen_stamp(seat)
     print("FIRED %s" % rec["id"])
     print("SOUND %s" % ("played" if reason is None else "not played: " + reason))
+    if rec.get("covered_by"):
+        print("COVERED by %s, ruled merited on %s: the card is information and asks the person for no verdict"
+              % (rec["covered_by"], rec.get("covered_on") or "?"))
     ra_text(rec, reason)                         # v23: the text to the phone; never raises, never blocks the card
     try:                                         # v22: the card is part of the firing
         ra_apply_card(rec, o)
@@ -3243,7 +4026,49 @@ def ra_cmd_list(o):
         print("NO ALERTS")
     for a in rows:
         print("%s | %s | %s | %s" % (ra_line(a), ra_txt(a.get("seat"), 60) or "-", ra_txt(a.get("verdict_by"), 40) or "-",
-                                     "played" if a.get("played") is True else ra_txt(a.get("played"), 60)))
+                                     "played" if a.get("played") is True else ra_txt(a.get("played"), 60))
+              + (" | covered by %s" % ra_txt(a.get("covered_by"), 80) if a.get("covered_by") else ""))
+    return 0
+
+
+def ra_cmd_cover(o):
+    """`chime.py redalert cover --id <id>`: mark an alert already in the log as covered by the person's ruling, by the same rule `fire` applies now. Exit
+    0 covered (or already covered), 1 not found or busy, 2 bad arguments, 3 refused (an example, already ruled, fired --worse, or no ruling by the person
+    that covers its kind). Only the three covered fields are added to that one line; every other line stays byte for byte."""
+    rid = ra_txt(o.get("--id"), 80)
+    if not rid:
+        print("ERROR: --id <alert id> is required")
+        return 2
+    rows = ra_read()
+    rec = next((a for a in rows if a.get("id") == rid), None)
+    if rec is None:
+        print("NOT FOUND %s" % rid)
+        return 1
+    if rec.get("covered_by"):
+        print("ALREADY COVERED %s by %s" % (rid, rec["covered_by"]))
+        return 0
+    if rec.get("source") == "example":
+        print("REFUSED: %s is an example the person gave, not an alert that fired" % rid)
+        return 3
+    if rec.get("verdict") in ("merited", "not_merited"):
+        print("REFUSED: %s is already ruled (%s); nothing to cover" % (rid, rec["verdict"]))
+        return 3
+    if rec.get("worse"):
+        print("REFUSED: %s was fired as materially worse than an earlier alert, so it asks as usual" % rid)
+        return 3
+    cov, why = ra_cover_for(ra_slug(rec.get("kind")), rows, ra_now())
+    if cov is None:
+        print("REFUSED: %s is not covered: %s" % (rid, why))
+        return 3
+    by, on = cov["id"], ra_date(cov, "verdict_at")
+
+    def mut(d):
+        d["covered_by"], d["covered_ruling"], d["covered_on"] = by, "merited", on
+    res = ra_rewrite(rid, mut)
+    if res != "ok":
+        print("BUSY: the red alert log is locked by another process; run it again" if res == "busy" else "NOT FOUND %s" % rid)
+        return 1
+    print("COVERED %s by %s, ruled merited on %s" % (rid, by, on))
     return 0
 
 
@@ -3298,8 +4123,21 @@ def ra_stamp(d):
     return (d.strftime("%Y-%m-%d %H:%M") + " " + ra_zone(d)).strip()
 
 
+def ra_scratch_path(p):
+    """v24q: the same test as the parley skill's scratch_path, so the writer of the registry and this reader agree on what a scratch copy is: a path under
+    the system temp folder, or with a path segment named scratchpad (case ignored). Any error counts as scratch."""
+    try:
+        ap = os.path.normcase(os.path.abspath(p))
+        tmp = os.path.normcase(os.path.abspath(tempfile.gettempdir()))
+        parts = [x.lower() for x in ap.replace("\\", "/").split("/")]
+        return ap.startswith(tmp + os.sep) or "scratchpad" in parts
+    except Exception:
+        return True
+
+
 def ra_fragment_for(seat, given):
-    """(path, how): how is "given" or "recorded" when there is a path, else the plain reason there is none."""
+    """(path, how): how is "given" or "recorded" when there is a path, else the plain reason there is none. v24q: a RECORDED path in a scratch
+    folder is refused (a copy the seat's page may not read: a card written there would be recorded as carded and never show); a --fragment path is trusted."""
     if given:
         return os.path.abspath(os.path.expanduser(given)), "given"
     try:
@@ -3308,6 +4146,8 @@ def ra_fragment_for(seat, given):
         for k, v in reg.items():
             if str(k).lower() == str(seat).lower() and isinstance(v, dict) and v.get("path"):
                 p = str(v["path"])
+                if ra_scratch_path(p):
+                    return None, "the recorded page source is in a temporary or scratchpad folder (%s), so it may be a copy the page does not read; pass --fragment PATH with the seat's own page source" % p
                 if os.path.isfile(p):
                     return p, "recorded"
                 return None, "the recorded page source is gone (%s); pass --fragment PATH" % p
@@ -3325,7 +4165,7 @@ def ra_alert_block(rec):
 
 
 def ra_card(rec, card_id, seat, codename):
-    """The card for one alert, in the shape parley 2.20 compiles without a warning."""
+    """The card for one alert, in the shape the parley skill compiles without a warning."""
     now = ra_stamp(ra_now())
     c = {"id": card_id}
     if codename:
@@ -3336,6 +4176,8 @@ def ra_card(rec, card_id, seat, codename):
               "steps": [["1", "Rule Merited or Not merited on this card"]],
               "checked": "%s: written when the alert fired; the seat adds what it checked in the system of record" % now,
               "origin": {"project": seat, "thread": "red alert " + rec["id"]}})
+    if rec.get("covered_by"):
+        ra_make_covered(c, rec)
     return c
 
 
@@ -3421,14 +4263,24 @@ def ra_write_card(path, rec, card_id, explicit, seat, codename):
     qs = orig.get("questions", [])
     if not isinstance(qs, list):
         return "no", "the questions in the page source are not a list", card_id
-    for q in qs:
+    conv = None
+    for i, q in enumerate(qs):
         al = q.get("alert") if isinstance(q, dict) else None
         if isinstance(al, dict) and al.get("id") == rec["id"]:
+            ask = str(q.get("ask") or "")
+            if rec.get("covered_by") and ask.startswith(RA_DEFAULT_ASK):
+                conv, card_id = i, str(q.get("id") or card_id)       # its question is still the default: make it the information card
+                break
+            if rec.get("covered_by") and not ask.startswith("For your information"):
+                return "own", "card %s has its own wording: change its ask, steps, stage and status to the covered wording yourself" % str(q.get("id") or card_id), str(q.get("id") or card_id)
             return "exists", "", str(q.get("id") or card_id)
     d = copy.deepcopy(orig)
     dq = d.setdefault("questions", [])
     target = next((q for q in dq if isinstance(q, dict) and str(q.get("id")) == card_id), None)
-    if target is not None:
+    if conv is not None:
+        ra_make_covered(dq[conv], rec)
+        mode = "converted"
+    elif target is not None:
         if not explicit:
             return "no", "a card with the id %s is already there; pass --card <another id>" % card_id, card_id
         if target.get("alert") is not None:
@@ -3452,6 +4304,8 @@ def ra_write_card(path, rec, card_id, explicit, seat, codename):
         back["questions"].pop()
         if "questions" not in orig:
             back.pop("questions", None)
+    elif mode == "converted":
+        back["questions"][conv] = copy.deepcopy(orig["questions"][conv])
     else:
         for q in back["questions"]:
             if isinstance(q, dict) and str(q.get("id")) == card_id:
@@ -3500,11 +4354,24 @@ def ra_apply_card(rec, o):
     state, info, cid = "no", how, card_id
     if path:
         state, info, cid = ra_write_card(path, rec, card_id, bool(named), seat, codename)
-    if state in ("added", "attached", "exists"):
+    if state == "own":
+        print("CARD KEPT %s in %s: %s" % (cid, path, info))
+        return
+    if state in ("added", "attached", "exists", "converted"):
         if state == "exists":
             print("CARD EXISTS %s in %s: this alert is already on it, nothing was written" % (cid, path))
         else:
-            print("CARD %s %s in %s (backup %s)" % ("ADDED" if state == "added" else "ATTACHED to existing card", cid, path, info))
+            print("CARD %s %s in %s (backup %s)" % ({"added": "ADDED", "converted": "CONVERTED to the information card"}.get(
+                state, "ATTACHED to existing card"), cid, path, info))
+        if state == "converted":
+            try:
+                cc = next((q for q in json.load(open(path, encoding="utf-8")).get("questions", []) if str(q.get("id")) == cid), {})
+            except Exception:
+                cc = {}
+            left = [k for k in RA_ASKING_FIELDS if cc.get(k)]
+            if left:
+                print("STILL ASKS THE PERSON: this card carries %s; the seat rewrites them (they were left as written)" % ", ".join(left))
+            print("COMPILE FIELDS: status=%r stage=%r" % (cc.get("status"), cc.get("stage")))
         res = ra_set_card(rec["id"], cid, o.get("--parley"), "fragment " + path)
         print("LOG LINE %s" % ("updated: card " + cid if res == "ok" else "not updated (%s): run chime.py redalert card --id %s --card %s" % (res, rec["id"], cid)))
     else:
@@ -3621,7 +4488,7 @@ EVENT_STYLE = {"urgent": "double", "important": "chord", "boing": "rise", "defau
                "tick_ready": "tick", "tick_high": "tick", "tick_low": "tick", "tick_compaction": "tick", "peer": "beep",
                "compact": "fall", "relay": "double", "ack": "beep", "done": "rise", "questions": "double",
                "low_health": "alarm", "brakes": "fall", "red_alert": "alarm", "escalate": "rise", "abandon": "fall",
-               "ignored": "soft"}
+               "ignored": "soft", "ask": "double"}
 GEN_RX = re.compile(r"^gen-[a-z_]+-(?:%s)\.wav$" % "|".join(STYLES))
 
 
@@ -4034,7 +4901,10 @@ def sound_rows():
             path = ref_path(ev, raw)
         name = names.get(ev) or (os.path.splitext(os.path.basename(path))[0] if path else "") or ev
         made_on_use = raw.startswith("gen:")        # a tone the skill makes the first time it is needed: always available
-        row = {"event": ev, "label": labels.get(ev) or ev.replace("_", " "), "file": raw, "source": source,
+        label = labels.get(ev) or ev.replace("_", " ")
+        if ev == "ask" and ASK_VOICE and not labels.get(ev):    # v25c: the Soundboard card says what the ask event really plays (its file stays the fallback for ask_voice false)
+            label = "ask (a chime, then the session's own voice: This is <name>. I have a question.)"
+        row = {"event": ev, "label": label, "file": raw, "source": source,
                "exists": bool(path and (made_on_use or os.path.isfile(path))), "name": name}
         style = (raw[4:] if made_on_use else (re.match(r"^gen-[a-z_]+-([a-z]+)\.wav$", os.path.basename(path)) or [None, None])[1])
         if style:
@@ -4272,7 +5142,7 @@ def main():
         key = sys.argv[2] if len(sys.argv) > 2 else ""
         _SEAT = sys.argv[3] if len(sys.argv) > 3 else ""
         if key in SOUNDS:
-            hold_for_dictation()                     # already detached, so it may simply wait
+            _HELD[0] = hold_for_dictation()          # already detached, so it may simply wait; v24y: and the play log says how long
             play(key)
         return 0
     if mode == "held":                               # a turn's sounds, held until the dictation ends
@@ -4281,6 +5151,15 @@ def main():
         except Exception:
             return 0
         _SEAT = job.get("label") or ""
+        _ATTN["seat"] = str(job.get("seat") or "")      # v24t: the seat, and what already sounded before the hand-over
+        _ATTN["tab"] = str(job.get("tab") or "")
+        if "tp" in job:                              # v24x: an ask sound: this process names the seat and reads the tab title
+            _s, _t = ask_names(str(job.get("tp") or ""))
+            _SEAT = _s
+            _ATTN["seat"] = _s
+            _ATTN["tab"] = _t
+            _ASK_LABEL[0] = ask_label(str(job.get("tp") or ""), str(job.get("sid") or ""))
+        _ATTN["keys"] = [str(k) for k in (job.get("keys") or [])]
         run_seq(job.get("seq") or [], _SEAT, bool(job.get("say")),
                 [tuple(x) for x in (job.get("toasts") or []) if len(x) == 2], held=True)
         return 0
@@ -4288,6 +5167,8 @@ def main():
         return ra_main(["text-" + (sys.argv[2] if len(sys.argv) > 2 else "")] + sys.argv[3:])
     if mode == "redalert":                           # the log commands; the only mode whose exit code is not 0
         return ra_main(sys.argv[2:])
+    if mode == "attention":                          # v24t: list, page, open
+        return attn_cli(sys.argv[2:])
     if mode in ("usage", "sounds"):                  # the mute and sound commands; exit 0, 1 or 2 like redalert
         return cli_main(mode, sys.argv[2:])
     if mode == "play":
@@ -4295,6 +5176,7 @@ def main():
         label = sys.argv[3] if len(sys.argv) > 3 else "a session"
         what = sys.argv[4] if len(sys.argv) > 4 else "Look at this session now."
         _SEAT = label
+        _ATTN["seat"] = label                            # v24t: a mid-turn alert names its own seat
         if kind in ("major", "blocked"):
             toast("MAJOR PROBLEM FOUND: " + label, what)
             seq = ["urgent", "boing", "important"]
@@ -4326,6 +5208,13 @@ def main():
     tp = data.get("transcript_path", "")
     if mode in ("ask", "notify"):                    # hooks: a session blocked on the owner mid-turn; prints nothing
         if not brakes_on(sid):
+            if mode == "ask" and gate_refused(data):     # v25a: the dialog is refused and the session asks in text, whose phrase rings and texts: no sound and no text here
+                play_note("ask", "SKIPPED", "gate refused")
+                if DRY:
+                    print("SKIPPED ask (gate refused)")
+                return 0
+            if mode == "ask" and ("ask" in SOUNDS or ASK_VOICE):        # v25a: with the voice on, the event needs no sound mapping. v24u: a question opening sounds the person's ask sound, in every session; v24x: handed off before the text step
+                ask_sound(tp, sid)
             out = text_ask(mode, data, tp)
             if DRY and out:
                 print(out)
@@ -4349,6 +5238,11 @@ def main():
         _DEFER["on"] = True
         label = session_label(sid, text, tp)
         _SEAT = label
+        _ATTN["seat"] = sound_line_seat(text)            # v24t: the seat of the Sound line only (else a session)
+        try:
+            _ATTN["tab"] = str((transcript_facts(tp) or {}).get("custom") or "")    # a custom title only, never the AI-made topic title
+        except Exception:
+            _ATTN["tab"] = ""
         key = opener(text)
         if key == "redalert":                        # not a repeat, and not already sounded mid-turn
             key = ra_gate(sid, label, text)
