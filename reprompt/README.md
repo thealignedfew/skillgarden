@@ -8,6 +8,8 @@ It is for people who leave long-lived Claude Code sessions open and are tired of
 
 - Six loops: #KeepWarmHigh (warm, with a full check every 10th tick), #KeepWarmLow (warm only), #StandReadyLow, #StandReadyMid and #StandReadyHigh (full unattended work every 50, 30 or 15 minutes), and #CompactionForm (a 10-minute watch through an auto-compaction).
 - A numbered plan: `/reprompt 3 4 8` is eight quiet ticks, four fast ticks, four slow ticks, then warm.
+- Fast ticks at a pace you choose: `/reprompt 3/10` is a tick every 10 minutes (5 to 30), and `/reprompt 3/5 6/4` is six ticks every 5 minutes, four slow ticks, then warm.
+- `/reprompt stop`, `/reprompt 0` and `/reprompt off` all end the loop.
 - A tick script that decides everything countable: the next cron time, whether a second chain exists, what changed in the files you point it at, the context fill, when a compaction is near.
 - Compaction prep at 50 percent context and a watch at 92 percent, so an auto-compaction does not lose the thread.
 - A one-line reply form, so a quiet tick costs one line of screen.

@@ -164,6 +164,8 @@ Each tick re-sends its prompt verbatim, so keep it short. Fill the `<>` fields. 
 
 **A full tick** (any #StandReady loop, a #KeepWarmHigh tick on `HYBRID DUE`, a plan tick at `MODE full`) runs the steps of the #StandReady prompt: sweep, follow asks, check products against their source, verify the user's steps, act on everything live, mark seen only after acting. Persist before replying. A full tick republishes a page only on change (below).
 
+**A tick's end is not a stop.** A full tick that has finished its check and still holds open work that nothing blocks carries on with that work in the same turn, instead of ending the turn and waiting for the next tick. What is blocked on the user or on someone else stays where it is and is named in the reply.
+
 **Verify the user's own steps, every full tick.** An open item that waits on a step of the user (a line to run, a file to delete, an agreement to accept, a push to make) is checked by the session against the evidence itself: the settings file, the folder, the remote, the page. It closes the item when the evidence says done, nudges once in the report when it says not done, and never waits for the user to react. The check and its result go in the item's own note.
 
 **Republish a page only on change.** On any tick, a session republishes a parley or any page it owns only when something on the page changed: a card, an answer, a log row, a data snapshot. A quiet tick writes the heartbeat and publishes nothing. A new capacity figure, next-tick time or last-updated stamp alone is not a reason to publish. Publishes may count against a daily limit; a database write does not.
