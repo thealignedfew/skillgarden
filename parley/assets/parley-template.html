@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Parley: SEAT-ID</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="parley-template" content="2.18">
+<meta name="parley-template" content="2.18.1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
@@ -259,7 +259,8 @@ ol.steps .lbl { flex: 0 0 auto; min-width: 1.8em; font-weight: 600; color: var(-
   <section id="mothball" hidden></section>
   <header>
     <div class="hdr"><div class="eyebrow">Parley</div>
-      <label class="themepick">Theme <select id="ptheme"><option value="auto">Auto</option><option value="dark">Dark</option><option value="light">Light</option></select></label></div>
+      <label class="themepick">Theme <select id="ptheme"><option value="auto">Auto</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+      <label class="themepick">Links <select id="plinks" aria-label="Links" title="Where links to other Claude pages open. Browser tab keeps them in this browser. Claude app lets an installed Claude app take them."><option value="browser">Browser tab</option><option value="app">Claude app</option></select></label></div>
     <h1 id="title"></h1>
     <div class="summary" id="session"></div>
     <div class="ah" id="ah" data-artifact-header="1" data-live="grey" role="note" aria-label="Who made this page and whether it is watched">
@@ -926,7 +927,11 @@ const DATA = {
     const stageSel = mk([["active", "Active (not completed or superseded)"], ["all", "All stages"]].concat(STAGES), "Filter by stage");
     const quadSel = mk([["all", "All quadrants"]].concat(QUADS), "Filter by quadrant");
     const mrpSel = mk([["all", "Any MRP"]], "Filter by most responsible party");
-    const sortSel = mk([["rank", "Rank: quadrant, then oldest"], ["oldest", "Oldest first"], ["newest", "Newest first"], ["stage", "By stage"]], "Sort");
+    /* Newest first is the default sort inside every group; the reader's own choice is remembered in this browser (localStorage parley-sort). */
+    const SORTS = [["newest", "Newest first"], ["rank", "Rank: quadrant, then oldest"], ["oldest", "Oldest first"], ["stage", "By stage"]];
+    const sortSel = mk(SORTS, "Sort");
+    try { const v = localStorage.getItem("parley-sort"); if (SORTS.some(([k]) => k === v)) sortSel.value = v; } catch (e) {}
+    sortSel.addEventListener("change", () => { try { localStorage.setItem("parley-sort", sortSel.value); } catch (e) {} });
     /* Group: none (default), topic (the card's "topic"), asked by (the card's "from"), or topic then asked by. Each section has a bar at its left, a real
        button, whose label reads bottom to top; a click folds or opens the section. Sections run by their count of important and urgent cards, then urgent,
        then important, then all cards, then name; cards with no topic come last. The choice and the folded sections are remembered per browser. */
@@ -1022,6 +1027,40 @@ const DATA = {
     const box = $("ah"); if (!box) return;
     /* one palette, "default", set by the theme code above */
     $("ah-seat").textContent = DATA.seat || "?";
+    /* Links stay in the browser. A link to another claude.ai page opens in a browser tab by default: recent Chrome hands a new-window
+       navigation to an installed Claude app unless the link keeps its opener, so for a Claude page the rel is "opener" in the browser-tab
+       mode and "noopener" in the Claude-app mode; any other web link is always "noopener noreferrer". It is set on the link itself when it is
+       clicked, middle-clicked, right-clicked, focused or opened from the keyboard (attributes only: no preventDefault, no window.open), and
+       on every link drawn later. The reader's choice is kept in this browser (localStorage parley-links); the page default is DATA.links. */
+    (function () {
+      const KEY = "parley-links", pick = document.getElementById("plinks"), ok = (x) => x === "browser" || x === "app";
+      let mode = "browser", saved = null;
+      try { saved = localStorage.getItem(KEY); } catch (e) {}
+      mode = ok(saved) ? saved : (ok(DATA.links) ? DATA.links : "browser");
+      const fix = (a) => {
+        try {
+          if (!a || !a.getAttribute) return;
+          const href = String(a.getAttribute("href") || "").trim();
+          if (!href || href.charAt(0) === "#") return;
+          const u = new URL(href, location.href);
+          if (u.protocol !== "https:" && u.protocol !== "http:") return;
+          const h = u.hostname.toLowerCase(), claude = u.protocol === "https:" && (h === "claude.ai" || /\.claude\.ai$/.test(h));
+          a.setAttribute("target", "_blank");
+          a.setAttribute("rel", claude ? (mode === "app" ? "noopener" : "opener") : "noopener noreferrer");
+        } catch (e) {}
+      };
+      const all = () => document.querySelectorAll("a[href]").forEach(fix);
+      if (pick) { pick.value = mode; pick.addEventListener("change", () => { if (ok(pick.value)) { mode = pick.value; try { localStorage.setItem(KEY, mode); } catch (e) {} all(); } }); }
+      const ev = (e) => { if (e.type === "keydown" && e.key !== "Enter") return; const t = e.target; fix(t && t.closest ? t.closest("a[href]") : null); };
+      ["pointerdown", "mousedown", "auxclick", "click", "contextmenu", "focusin", "keydown"].forEach((n) => document.addEventListener(n, ev, true));
+      all();
+      try {
+        new MutationObserver((ms) => ms.forEach((m) => {
+          if (m.type === "attributes") { fix(m.target); return; }
+          m.addedNodes.forEach((n) => { if (n.nodeType !== 1) return; if (n.matches && n.matches("a[href]")) fix(n); if (n.querySelectorAll) n.querySelectorAll("a[href]").forEach(fix); });
+        })).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+      } catch (e) {}
+    })();
     $("ah-uuid").textContent = DATA.session_uuid || "session UUID not recorded";
     $("ah-home").textContent = DATA.account ? DATA.account + " account" : "";
     $("ah-mode").textContent = DATA.headless ? "published headless" : "published from a live session" + (DATA.updated ? " " + DATA.updated : "");

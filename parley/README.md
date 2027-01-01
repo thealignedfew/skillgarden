@@ -22,6 +22,8 @@ It is for people who run several Claude Code sessions and are tired of scrolling
 - An artifact header: author name, session id, headless flag and a live, idle or quiet bubble driven by a heartbeat the session writes to the page's db.
 - A Log tab scaffold for any artifact page that is not a parley.
 - A theme menu: Auto (follows the browser), Dark, Light, always high contrast.
+- A Links menu: a link to another claude.ai page opens in a new browser tab and stays in the browser (click, middle click, right click or keyboard), or, if you pick Claude app, goes to an installed Claude app.
+- Newest cards first by default, in every group; your own sort choice is remembered in this browser.
 - An optional crew view, so one manager session can show its reports' questions on one page.
 - A moved-page notice, for when a session changes account and its old page has to point to the new one.
 - A compile script that builds the page from JSON fragments, flags stale cards, and refuses a page that carries a file path or document link.
@@ -41,7 +43,7 @@ You also need the Artifact tool in your Claude Code session, because that is wha
 ## Files
 
 - `SKILL.md`: the skill itself.
-- `assets/parley-template.html`: the page. Its `<meta name="parley-template">` tag names the template generation (2.18).
+- `assets/parley-template.html`: the page. Its `<meta name="parley-template">` tag names the template generation (2.18.1).
 - `assets/artifact-header-snippet.html`: the header, the theme and the detail rail for any other page a session publishes, plus the Log tab scaffold (part 4).
 - `assets/moved-page-template.html`: the notice that replaces an old page after a session moves account.
 - `scripts/parley_compile.py`: builds the page from JSON and checks the cards.

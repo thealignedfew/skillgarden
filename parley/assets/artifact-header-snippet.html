@@ -60,6 +60,7 @@ body[data-lvl="0"] .l1, body[data-lvl="0"] .l2, body[data-lvl="0"] .l3, body[dat
   <span id="ah-mode"></span>
   <span id="ah-qwrap">Questions: <a id="ah-q" href="#" target="_blank" rel="noopener">its parley page</a></span>
   <label class="themepick">Theme <select id="ws-theme" data-ws-theme aria-label="Theme"><option value="auto">Auto</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+  <label class="themepick">Links <select id="ah-links" data-ah-links aria-label="Links" title="Where links to other Claude pages open. Browser tab keeps them in this browser. Claude app lets an installed Claude app take them."><option value="browser">Browser tab</option><option value="app">Claude app</option></select></label>
   <span class="ah-note" id="ah-note"></span>
 </div>
 <div class="ah-rail" id="ah-rail" role="group" aria-label="Level of detail">
@@ -91,6 +92,40 @@ var AH = { seat: "my-session", session: "00000000-0000-0000-0000-000000000000", 
   function applyTheme(x) { if (x === "auto") root.removeAttribute("data-ptheme"); else root.setAttribute("data-ptheme", x); }
   applyTheme(tv);
   if (pick) { pick.value = tv; pick.addEventListener("change", function () { applyTheme(pick.value); try { localStorage.setItem("parley-theme", pick.value); } catch (e) {} }); }
+  /* Links stay in the browser. A link to another claude.ai page opens in a browser tab by default: recent Chrome hands a new-window
+     navigation to an installed Claude app unless the link keeps its opener, so for a Claude page the rel is "opener" in the browser-tab mode
+     and "noopener" in the Claude-app mode; any other web link is always "noopener noreferrer". It is set on the link itself when it is
+     clicked, middle-clicked, right-clicked, focused or opened from the keyboard (attributes only: no preventDefault, no window.open), and on
+     every link drawn later, so the whole page is covered. The reader's choice is kept in this browser (localStorage ah-links); a page
+     default is AH.links ("browser" or "app"); otherwise browser. */
+  var LKEY = "ah-links", lmode = "browser", lsaved = null, lpick = $("ah-links");
+  function lvalid(x) { return x === "browser" || x === "app"; }
+  try { lsaved = localStorage.getItem(LKEY); } catch (e) {}
+  lmode = lvalid(lsaved) ? lsaved : (lvalid(AH.links) ? AH.links : "browser");
+  if (lpick) { lpick.value = lmode; lpick.addEventListener("change", function () { if (lvalid(lpick.value)) { lmode = lpick.value; try { localStorage.setItem(LKEY, lmode); } catch (e) {} } }); }
+  function lfix(a) {
+    try {
+      if (!a || !a.getAttribute) return;
+      var href = String(a.getAttribute("href") || "").trim();
+      if (!href || href.charAt(0) === "#") return;
+      var u = new URL(href, location.href);
+      if (u.protocol !== "https:" && u.protocol !== "http:") return;
+      var h = u.hostname.toLowerCase(), claude = u.protocol === "https:" && (h === "claude.ai" || /\.claude\.ai$/.test(h));
+      a.setAttribute("target", "_blank");
+      a.setAttribute("rel", claude ? (lmode === "app" ? "noopener" : "opener") : "noopener noreferrer");
+    } catch (e) {}
+  }
+  function lev(ev) { if (ev.type === "keydown" && ev.key !== "Enter") return; var t = ev.target; lfix(t && t.closest ? t.closest("a[href]") : null); }
+  ["pointerdown", "mousedown", "auxclick", "click", "contextmenu", "focusin", "keydown"].forEach(function (n) { document.addEventListener(n, lev, true); });
+  function lall() { var l = document.querySelectorAll("a[href]"); for (var i = 0; i < l.length; i++) lfix(l[i]); }
+  if (lpick) lpick.addEventListener("change", lall);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", lall); else lall();
+  try {
+    new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) { var m = ms[i]; if (m.type === "attributes") { lfix(m.target); continue; }
+      for (var j = 0; j < m.addedNodes.length; j++) { var n = m.addedNodes[j]; if (n.nodeType !== 1) continue; if (n.matches && n.matches("a[href]")) lfix(n);
+        if (n.querySelectorAll) { var l = n.querySelectorAll("a[href]"); for (var k = 0; k < l.length; k++) lfix(l[k]); } } } })
+      .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+  } catch (e) {}
   $("ah-seat").textContent = AH.seat;
   $("ah-uuid").textContent = AH.session;
   $("ah-home").textContent = AH.account ? AH.account + " account" : "";
