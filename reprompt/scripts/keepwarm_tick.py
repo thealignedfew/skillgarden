@@ -574,7 +574,18 @@ elif RECOVERED:
     upd.update({"form": state.get("prev_loop"), "loop": state.get("prev_loop") or LOOP, "last_tick": None})
 elif LOOP != "#CompactionForm":
     upd["form"] = LOOP
-MAIN_SAVED = save_state(key, upd, **({"wait": kc.ARM_LOCK_WAIT_S} if (a.arm and kc and hasattr(kc, "ARM_LOCK_WAIT_S")) else {}))
+if a.arm:
+    upd["arm_id"] = "%d" % __import__("time").time_ns()     # a token only an arming writes; "armed" above is to the minute
+_SAVE_KW = {}
+if a.arm and kc and hasattr(kc, "ARM_LOCK_WAIT_S"):
+    _SAVE_KW["wait"] = kc.ARM_LOCK_WAIT_S
+elif not a.arm and kc and hasattr(kc, "ARM_OWNED_KEYS"):
+    _SAVE_KW["guard"] = (state.get("arm_id"), kc.ARM_OWNED_KEYS)   # an arming that landed while this tick ran keeps its plan
+MAIN_SAVED = save_state(key, upd, **_SAVE_KW)
+if MAIN_SAVED is not None and not a.arm and "guard" in _SAVE_KW and MAIN_SAVED.get("arm_id") != state.get("arm_id"):
+    print("NEW ARMING DURING THIS TICK: the user armed a loop for this session while this tick ran. Its plan and loop on file were "
+          "kept (this tick's loop, plan and count were not written). Do NOT CronCreate the REARM line above; the new arming has its "
+          "own FIRST cron.")
 if a.arm and _ARM_BUF is not None:
     sys.stdout = _REAL_OUT
     if MAIN_SAVED is None:

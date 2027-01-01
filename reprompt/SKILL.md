@@ -228,6 +228,7 @@ If the session moves to another account, republish the page from the new account
 | `CLOCK BACK` | the last tick is recorded ahead of the PC's clock, so the clock or time zone moved back. It is not a second chain: re-arm at the cron printed below it, and tell the user the clock moved |
 | `SESSION NOT FOUND` | `--session` is not a file, often a path whose backslashes the shell ate: nothing was read or saved. Run the command again with the transcript path in double quotes |
 | `STATE UNREADABLE`, `STATE HELD` | the session's state file exists but could not be read, so the plan on file is not known (not absent). Nothing was reset and nothing is written over it. `STATE HELD` clears on the next tick; `STATE UNREADABLE` asks for a re-arm with the numbers the user last typed |
+| `NEW ARMING DURING THIS TICK` | the user armed a loop for this session while this tick ran. The new arming's plan and loop were kept and this tick's were not written. Do not create the REARM cron above: the new arming has its own `FIRST cron` |
 | `STATE SET ASIDE` | an arming found a damaged state file, moved it beside the others (kept, never deleted) and started a fresh one |
 | `STATE NOT SAVED`, `ARM NOT RECORDED`, `HELPER MISSING` | a record could not be written (the state's lock stayed busy, or `keepwarm_common.py` could not be loaded). After `ARM NOT RECORDED` nothing is armed: do not create any cron from that run, run the same command again |
 | `CHANGED <file>` | new or edited lines in a watch file, up to twelve shown; `MISSING <file>` if unreadable |

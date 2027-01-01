@@ -12,7 +12,7 @@ so a hook never re-reads a long transcript), prep_at_compactions. Keys owned by
 keepwarm_tick.py (seat, watch, period, loop, armed_loop, armed, last_tick, plan, hybrid_k and
 the rest) are preserved untouched: every write is read, merge, atomic replace.
 
-A write also holds a lock: a byte-range lock on <session>.json.lock, an empty file made once and
+A write also holds a lock on <session>.json.lock (a byte-range lock on Windows, a whole-file advisory lock, flock, elsewhere), an empty file made once and
 never removed. The operating system frees the lock when its holder ends, so a killed writer leaves
 nothing behind, and two writers of one session no longer drop each other's keys. A write that cannot
 have the lock within a second (four seconds for an arming) writes nothing and returns None.
@@ -21,6 +21,11 @@ A state file that exists but cannot be read as a JSON object is never written ov
 keys. state_problem(key) says "held" (it could not be opened after six tries: another process has it)
 or "damaged" (it is not a JSON object: empty, cut short, not UTF-8). set_aside_state(key) renames a
 damaged file beside the others, kept, so a fresh one can start; only an arming does that.
+
+Every arming writes a fresh "arm_id" token (keepwarm_tick.py). A tick that read the state BEFORE an arming landed must not
+write its older loop, plan and counts back at its closing save, so save_state(guard=(arm_id, keys)) leaves those keys out of
+that save when the file's own arm_id is no longer the one the tick read; every other key is saved as usual. ARM_OWNED_KEYS
+names the keys an arming rewrites.
 
 Two keys are read but never written by these scripts: blocked_ticks (an integer, consecutive
 ticks that were blocked on the user) and abandoned (a bool, the user has stopped answering).
@@ -64,6 +69,9 @@ STATE_TRIES, STATE_WAIT_S = 6, 0.05
 LOCK_WAIT_S = 1.0               # a tick's or a hook's save waits this long for the lock
 ARM_LOCK_WAIT_S = 4.0           # an arming's save (the user's own word) waits longer before it says it was not recorded
 SAVE_MAX_S = 2.0                # the read, merge and replace tries after the lock stop trying after this long
+# The keys an arming rewrites and a tick also writes (the user's own word wins), so a tick that started before an arming must not put its
+# older values back: the plan; which loop runs (loop, armed_loop, form, period); when it last ticked; the hybrid count.
+ARM_OWNED_KEYS = ("plan", "loop", "armed_loop", "form", "period", "last_tick", "stopped", "hybrid_k", "hybrid_n")
 try:
     import msvcrt as _msvcrt
 except ImportError:             # not Windows: flock
@@ -174,8 +182,10 @@ def load_state(key):
     return _read_state_why(key)[0]
 
 
-def save_state(key, updates, wait=None):
-    """Read, merge, atomically replace, under this session's lock. Keys the caller does not name are kept as they were. Returns the
+def save_state(key, updates, wait=None, guard=None):
+    """Read, merge, atomically replace, under this session's lock. guard=(arm_id, keys): when the file's own "arm_id" (a token every
+    arming writes; "armed" is only to the minute) is not the one the caller read, the caller's `keys` are left out of this save (the
+    file keeps what the newer arming wrote); every other key is saved as usual. Keys the caller does not name are kept as they were. Returns the
     new state, or None when nothing was written: the lock could not be had within `wait` seconds (LOCK_WAIT_S when None; no write
     ever happens without it), the file exists but could not be read (it is never replaced with only these keys), or it could not be
     replaced within STATE_TRIES tries or SAVE_MAX_S seconds. Each try reads and merges again. It is not re-entrant: a save made while
@@ -196,7 +206,10 @@ def save_state(key, updates, wait=None):
                 if os.path.exists(tmp):
                     os.remove(tmp)
                 return None
-            cur.update(updates)
+            if guard is not None and cur.get("arm_id") != guard[0]:
+                cur.update({k: v for k, v in updates.items() if k not in guard[1]})
+            else:
+                cur.update(updates)
             with io.open(tmp, "w", encoding="utf-8") as fh:
                 fh.write(json.dumps(cur))
             try:
