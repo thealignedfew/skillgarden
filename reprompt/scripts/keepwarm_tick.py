@@ -59,6 +59,7 @@ TIME_STAMP = os.path.join(HERE, "time_stamp.py")
 SIGNATURE_CMD = (os.environ.get("REPROMPT_SIGNATURE_CMD") or "").strip()
 PERIOD_MIN = 50
 SHOW_LINES = 12
+CLOCK_TOL_MIN = 2                  # a last tick more than this far AHEAD of the clock means the clock moved back
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -75,21 +76,26 @@ def load_state(key):
         return {}
 
 
-def save_state(key, upd):
-    """Read, merge, atomically replace (keepwarm_common does it; this is the fallback)."""
-    if kc:
-        return kc.save_state(key, upd)
-    try:
-        os.makedirs(STATE_DIR, exist_ok=True)
-        cur = load_state(key)
-        cur.update(upd)
-        p = os.path.join(STATE_DIR, "%s.json" % key)
-        with io.open(p + ".tmp", "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(cur))
-        os.replace(p + ".tmp", p)
-        return cur
-    except Exception:
+NO_WRITE = False                   # set below: True when the state file could not be read, so this run writes nothing to it
+_SAVE_FAIL = []                    # after one save that could not be made this run makes no more, so it stays inside its time
+
+
+def save_state(key, upd, **kw):
+    """Read, merge, atomically replace, under the session's lock (keepwarm_common does it). Returns the new state, or None when
+    nothing was written. With keepwarm_common missing nothing is written: a merge made from a state that was never read would
+    put only these keys over the whole file."""
+    if NO_WRITE or _SAVE_FAIL or not kc:
         return None
+    r = kc.save_state(key, upd, **kw)
+    if r is None:
+        _SAVE_FAIL.append(key)
+    return r
+
+
+def _not_recorded(what):
+    print("%s NOT recorded: this session's state could not be written (its lock stayed busy, or the state file is held or not "
+          "readable). Run the same command again; if it fails again, tell whoever maintains this setup." % what)
+    sys.exit(3)
 
 
 def key_for(session, seat):
@@ -127,6 +133,15 @@ ap.add_argument("--stop", action="store_true",
                 help="record that this session's loop was ended on purpose, so it is not reported lost, then exit")
 a = ap.parse_args()
 
+# A --session that is not an existing file stops the command before it reads or writes any state. A wake prompt that carried the
+# transcript path unquoted has its backslashes eaten by the shell, and the tick would write its state under the mangled name while
+# the real state file stood still.
+if a.session and not os.path.isfile(a.session):
+    print("SESSION NOT FOUND: --session %r is not a file (a path whose backslashes the shell ate, or one left unquoted), so "
+          "nothing was read or saved. Run the command again with the transcript path, in double quotes; that run prints the "
+          "REARM line." % a.session)
+    sys.exit(2)
+
 
 def need_key():
     k = key_for(a.session, a.seat)
@@ -144,8 +159,9 @@ if a.plan is not None and a.plan.strip().lower() in ("0", "off", "stop"):
 if a.stop:
     _k = need_key()
     _st = load_state(_k)
-    save_state(_k, {"stopped": True, "stopped_at": dt.datetime.now().isoformat(timespec="minutes"),
-                    "stopped_loop": _st.get("form") or _st.get("armed_loop"), "form": None})
+    if save_state(_k, {"stopped": True, "stopped_at": dt.datetime.now().isoformat(timespec="minutes"),
+                       "stopped_loop": _st.get("form") or _st.get("armed_loop"), "form": None}) is None:
+        _not_recorded("STOP")
     print("STOP recorded: %s will not be reported lost. Delete its pending job with CronDelete."
           % (_st.get("form") or _st.get("armed_loop") or "no loop"))
     sys.exit(0)
@@ -157,9 +173,10 @@ if a.compaction_prompt:
         print("COMPACTION PROMPT not registered: %s does not exist" % a.compaction_prompt)
         sys.exit(1)
     f, c, _m = kc.measure(a.session) if kc else (None, None, None)
-    save_state(_k, {"compaction_prompt": os.path.abspath(a.compaction_prompt),
-                    "prep_at_compactions": c,
-                    "prep_at": dt.datetime.now().isoformat(timespec="minutes")})
+    if save_state(_k, {"compaction_prompt": os.path.abspath(a.compaction_prompt),
+                       "prep_at_compactions": c,
+                       "prep_at": dt.datetime.now().isoformat(timespec="minutes")}) is None:
+        _not_recorded("COMPACTION PROMPT")
     print("COMPACTION PROMPT registered: %s (compaction %s, context %s). Read it first after any compaction."
           % (os.path.abspath(a.compaction_prompt), c, ("%.0f%%" % f) if f is not None else "unavailable"))
     sys.exit(0)
@@ -168,7 +185,8 @@ if a.compaction_prompt:
 if a.parley and not a.seat:
     _k = need_key()
     _pu = "none" if a.parley.strip().lower() == "none" else a.parley.strip()
-    save_state(_k, {"parley_url": _pu})
+    if save_state(_k, {"parley_url": _pu}) is None:
+        _not_recorded("PARLEY")
     print("PARLEY registered: %s. Every full tick now ends its REPLY line with it." % _pu if _pu != "none"
           else "PARLEY set to none for this session: full ticks carry no link.")
     sys.exit(0)
@@ -230,6 +248,68 @@ PLAN_NOTE = ""
 ARM_FULL = None                    # the level an arming runs its full tick at, or None
 _plan_wanted = bool(a.plan) or (a.loop or "").strip().lstrip("#").lower() in ("plan", "reprompt")
 key = key_for(a.session, a.seat)
+
+# A state file that exists but cannot be read is said, not read as "no plan". "damaged": it is not a JSON object (empty, cut short,
+# not UTF-8, another kind of value). An arming is the user's own word, so it moves the file aside, kept, and starts a fresh one; a
+# tick only says so and changes nothing. "held": another process kept it from being opened; this run writes nothing to it, and the
+# next tick reads it again.
+STATE_LINE = ""
+STATE_BAD = None
+try:
+    if kc and key and hasattr(kc, "state_problem"):
+        STATE_BAD = kc.state_problem(key)
+        if STATE_BAD == "damaged" and a.arm:
+            _aside = kc.set_aside_state(key)
+            STATE_LINE = ("STATE SET ASIDE: this session's state file could not be read as JSON; it is kept as %s and this arming "
+                          "starts a fresh one." % (_aside or "(the move failed: nothing was armed into it)").replace("\\", "/"))
+            STATE_BAD = None if _aside else STATE_BAD
+        elif STATE_BAD == "damaged":
+            STATE_LINE = ("STATE UNREADABLE: this session's state file %s exists but is not a JSON object (empty, cut short, not "
+                          "UTF-8, or another kind of value), so its plan and loop are not known; nothing was reset and the file is "
+                          "kept. Next: re-arm with the numbers the user last typed for this session (keepwarm_tick.py --arm --plan "
+                          '"a b c"); the arming moves the damaged file aside, kept, and starts a fresh one. Tell whoever maintains '
+                          "this setup." % kc.state_path(key).replace("\\", "/"))
+        elif STATE_BAD == "held":
+            STATE_LINE = ("STATE HELD: this session's state file could not be opened for %.2f s (another process had it, or a "
+                          "folder sits at its name); this tick writes nothing to it, so the plan on file stands and its count does "
+                          "not move, and nothing was reset. The next tick reads it again; if this repeats, tell whoever maintains "
+                          "this setup." % (kc.STATE_WAIT_S * sum(range(1, kc.STATE_TRIES))))
+    elif not kc:
+        STATE_BAD = "helper"
+        STATE_LINE = ("HELPER MISSING: keepwarm_common could not be loaded (%s), so this tick recorded nothing in this session's "
+                      "state; the plan on file, if any, is untouched. REARM below still keeps the chain going. Tell whoever "
+                      "maintains this setup." % (globals().get("_KC_ERR") or "unknown error"))
+except Exception:
+    STATE_LINE, STATE_BAD = "", None
+NO_WRITE = STATE_BAD in ("held", "helper")
+
+# An arming's ARM, PLAN and FIRST lines are held back until its save is known: if it was not recorded they are not printed at all,
+# and one line says so instead (a FIRST cron for a loop that is not on file would start a chain nothing knows about).
+_ARM_BUF = _REAL_OUT = None
+if a.arm:
+    _ARM_BUF, _REAL_OUT = io.StringIO(), sys.stdout
+    sys.stdout = _ARM_BUF
+    _ARM_CRASH = []
+    _arm_old_hook = sys.excepthook
+
+    def _arm_hook(_tp, _ev, _tb):       # an error ends the run before the state is written
+        _ARM_CRASH.append(1)
+        _arm_old_hook(_tp, _ev, _tb)
+    sys.excepthook = _arm_hook
+
+    def _arm_flush():
+        if sys.stdout is _ARM_BUF:
+            sys.stdout = _REAL_OUT
+            if _ARM_CRASH:
+                _REAL_OUT.write("ARM NOT RECORDED for %s: the command stopped on an error before this session's state was written "
+                                "(the error is above), so nothing is armed and no FIRST cron is on file. Do NOT CronCreate "
+                                "anything from this run. Run the same --arm command again; if it fails again, tell whoever "
+                                "maintains this setup.\n" % a.seat)
+            else:
+                _REAL_OUT.write(_ARM_BUF.getvalue())
+    import atexit as _arm_atexit
+    _arm_atexit.register(_arm_flush)
+
 if _plan_wanted:
     _pnow = dt.datetime.now().replace(second=0, microsecond=0)
     _pst = load_state(key) or {}
@@ -252,6 +332,8 @@ if _plan_wanted:
         PLAN = _pst.get("plan") if isinstance(_pst.get("plan"), dict) else None
         if PLAN is None:
             PLAN_NOTE = "PLAN none recorded for this session: running as #KeepWarmHigh. Re-arm with --arm --plan \"a b c\"."
+            if STATE_BAD:              # held, damaged, or the helper missing
+                PLAN_NOTE = ""         # the STATE line says why: the plan on file is not known, not absent
             a.loop = "KeepWarmHigh"
         else:
             PLAN = dict(PLAN)
@@ -259,7 +341,8 @@ if _plan_wanted:
             _dup0 = False
             try:
                 if _lt and isinstance(_ppd, int):
-                    _dup0 = (_pnow - dt.datetime.fromisoformat(_lt)).total_seconds() / 60 < int(_ppd * 0.8)
+                    _g0 = (_pnow - dt.datetime.fromisoformat(_lt)).total_seconds() / 60
+                    _dup0 = -CLOCK_TOL_MIN <= _g0 < int(_ppd * 0.8)   # below -CLOCK_TOL_MIN is CLOCK BACK, not a second chain
             except Exception:
                 _dup0 = False
             if not _dup0:
@@ -360,6 +443,8 @@ def next_fire():
 
 print("%s %s for %s at %s local (period %d min)"
       % (LOOP, "ARM" if a.arm else "tick", a.seat, now.strftime("%Y-%m-%d %H:%M"), PERIOD_MIN))
+if STATE_LINE:
+    print(STATE_LINE)
 if PLAN_NOTE:
     print(PLAN_NOTE)
 if UPGRADED:
@@ -372,6 +457,14 @@ if ABANDONED:
 # 1. Re-arm decision, printed before anything else that could block it.
 last = state.get("last_tick")
 gap = (now - dt.datetime.fromisoformat(last)).total_seconds() / 60 if (last and not a.arm) else None
+# A last tick that is AHEAD of the clock is the clock or time zone moving back, never a second chain. Without this check every tick
+# in that window found its last tick in the future, printed DUPLICATE, did not re-arm, and the chain ended. So this tick re-arms as
+# usual and says so.
+CLOCK_BACK = None
+if gap is not None and gap < -CLOCK_TOL_MIN:
+    CLOCK_BACK, gap = -gap, None
+    print("CLOCK BACK: the last tick is recorded %.0f min AHEAD of this PC's clock (%s), so the clock or time zone moved back. "
+          "This is not a second chain: re-arm at the cron below as usual, and tell the user the clock moved." % (CLOCK_BACK, last))
 t, cron = next_fire()
 if RECOVERED:
     _prev, _pf = state.get("prev_loop"), state.get("prev_prompt_file") or "none"
@@ -481,7 +574,23 @@ elif RECOVERED:
     upd.update({"form": state.get("prev_loop"), "loop": state.get("prev_loop") or LOOP, "last_tick": None})
 elif LOOP != "#CompactionForm":
     upd["form"] = LOOP
-save_state(key, upd)
+MAIN_SAVED = save_state(key, upd, **({"wait": kc.ARM_LOCK_WAIT_S} if (a.arm and kc and hasattr(kc, "ARM_LOCK_WAIT_S")) else {}))
+if a.arm and _ARM_BUF is not None:
+    sys.stdout = _REAL_OUT
+    if MAIN_SAVED is None:
+        if STATE_LINE.startswith("STATE SET ASIDE"):    # the damaged file was moved, the fresh one not written
+            STATE_LINE = ("this session's damaged state file was set aside (kept beside the others) but the fresh one could not be "
+                          "written, so this session has NO state file now.")
+        print("ARM NOT RECORDED for %s at %s: %s Nothing was armed: no plan, no loop and no FIRST cron are on file, so do NOT "
+              "CronCreate anything from this run. Run the same --arm command again now; if it fails again, tell whoever maintains "
+              "this setup." % (a.seat, now.strftime("%Y-%m-%d %H:%M"),
+                               STATE_LINE or "this session's state could not be written (its lock stayed busy, or the file was held)."))
+        sys.exit(3)
+    _REAL_OUT.write(_ARM_BUF.getvalue())
+elif MAIN_SAVED is None and not NO_WRITE and kc and STATE_BAD != "damaged":   # a damaged file has its own line
+    print("STATE NOT SAVED: this tick's record could not be written (the state's lock stayed busy, or the file was held); the plan "
+          "on file stands and its count did not move. The REARM line above is right: re-arm as usual. If this repeats on the next "
+          "tick, tell whoever maintains this setup.")
 
 # 4. The one-line reply, printed before anything below can exit.
 if not a.arm:

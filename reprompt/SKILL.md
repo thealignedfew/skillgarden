@@ -225,6 +225,11 @@ If the session moves to another account, republish the page from the new account
 | `MODE full` or `MODE minimal` | run the full check, or warm only (plan ticks) |
 | `FIRST cron=` or `REARM cron=` | the cron for the next one-shot job, and its time |
 | `DUPLICATE` | a second chain exists: do not re-arm |
+| `CLOCK BACK` | the last tick is recorded ahead of the PC's clock, so the clock or time zone moved back. It is not a second chain: re-arm at the cron printed below it, and tell the user the clock moved |
+| `SESSION NOT FOUND` | `--session` is not a file, often a path whose backslashes the shell ate: nothing was read or saved. Run the command again with the transcript path in double quotes |
+| `STATE UNREADABLE`, `STATE HELD` | the session's state file exists but could not be read, so the plan on file is not known (not absent). Nothing was reset and nothing is written over it. `STATE HELD` clears on the next tick; `STATE UNREADABLE` asks for a re-arm with the numbers the user last typed |
+| `STATE SET ASIDE` | an arming found a damaged state file, moved it beside the others (kept, never deleted) and started a fresh one |
+| `STATE NOT SAVED`, `ARM NOT RECORDED`, `HELPER MISSING` | a record could not be written (the state's lock stayed busy, or `keepwarm_common.py` could not be loaded). After `ARM NOT RECORDED` nothing is armed: do not create any cron from that run, run the same command again |
 | `CHANGED <file>` | new or edited lines in a watch file, up to twelve shown; `MISSING <file>` if unreadable |
 | `CONTEXT n% (was m%, k compactions)` | the context fill at the previous turn; `unavailable` with no transcript, or when the turn held more tokens than the window you set, never zero |
 | `HYBRID DUE (10/10)` | run the full check on this #KeepWarmHigh tick |
@@ -257,6 +262,6 @@ If the session moves to another account, republish the page from the new account
 - A tick's cost is a small cached prompt plus one script run. A working turn costs far more, so a full loop is for sessions that have something to check.
 - The skill assumes the Claude Code cron tools (`CronCreate`, `CronList`, `CronDelete`) and permission to run the script. If a permission check refuses the tick command, report it rather than working around it.
 - Whether a session carries on by itself after an auto-compaction, and whether its session-only crons survive one, is not assumed here. #CompactionForm is the answer if either is no.
-- State lives under `REPROMPT_STATE_DIR` (default `~/.reprompt`), outside any repository. The scripts write nothing else.
+- State lives under `REPROMPT_STATE_DIR` (default `~/.reprompt`), outside any repository. The scripts write nothing else, except an empty `.json.lock` file beside each state file (made once, never removed) and a damaged state file moved aside, kept, when the user arms a loop again (`.json.damaged-<date-time>`).
 
 Not affiliated with Anthropic.

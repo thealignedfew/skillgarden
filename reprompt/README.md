@@ -92,7 +92,7 @@ None of these ship here and nothing requires them.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `REPROMPT_STATE_DIR` | `~/.reprompt` | where state files live, one JSON file per session, plus `quiet_notice.json` if you use it |
+| `REPROMPT_STATE_DIR` | `~/.reprompt` | where state files live, one JSON file per session, plus `quiet_notice.json` if you use it, and an empty `.json.lock` file beside each state file |
 | `REPROMPT_CONTEXT_WINDOW` | `200000` | the model's context window in tokens, for the context percentage; set it for a larger model |
 | `REPROMPT_SIGNATURE_CMD` | unset | an optional command run after each tick |
 | `REPROMPT_RECHECK_HOUR` | `7` | the local hour from which the once-a-day parley recheck reminder may print |
@@ -101,6 +101,7 @@ None of these ship here and nothing requires them.
 
 - The loops are session-only crons: they fire only while the session is idle, and they can be lost on a reload or restart. `CronList` is the truth, and a lapsed chain costs one cold cache, not a wrong answer.
 - The 50-minute default period assumes a one hour cache lifetime. If yours differs, pass `--period`.
+- A state file is written under a lock (the empty `<session>.json.lock`, never removed), so two writers of one session do not drop each other's keys. A state file that cannot be read is reported (`STATE UNREADABLE` or `STATE HELD`) and never written over; only arming a loop again moves a damaged one aside, kept. A `--session` path that is not a file stops the command before it touches any state, and a last tick recorded ahead of the clock is reported as `CLOCK BACK`, not treated as a second chain.
 - The context percentage is a reading of the previous turn against a window size you supply. It cannot know the real window of your model.
 - Nothing in the loops can start a session that has ended, or one that a usage limit has stopped.
 - This was built for one person's workflow and then generalized. Some defaults may still feel specific; `seat` and `codename` are just labels.

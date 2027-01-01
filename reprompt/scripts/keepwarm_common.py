@@ -12,6 +12,16 @@ so a hook never re-reads a long transcript), prep_at_compactions. Keys owned by
 keepwarm_tick.py (seat, watch, period, loop, armed_loop, armed, last_tick, plan, hybrid_k and
 the rest) are preserved untouched: every write is read, merge, atomic replace.
 
+A write also holds a lock: a byte-range lock on <session>.json.lock, an empty file made once and
+never removed. The operating system frees the lock when its holder ends, so a killed writer leaves
+nothing behind, and two writers of one session no longer drop each other's keys. A write that cannot
+have the lock within a second (four seconds for an arming) writes nothing and returns None.
+
+A state file that exists but cannot be read as a JSON object is never written over with only the new
+keys. state_problem(key) says "held" (it could not be opened after six tries: another process has it)
+or "damaged" (it is not a JSON object: empty, cut short, not UTF-8). set_aside_state(key) renames a
+damaged file beside the others, kept, so a fresh one can start; only an arming does that.
+
 Two keys are read but never written by these scripts: blocked_ticks (an integer, consecutive
 ticks that were blocked on the user) and abandoned (a bool, the user has stopped answering).
 An optional alerting hook of your own can write them; without one they stay absent and the
@@ -32,10 +42,12 @@ and None is rendered as unavailable, never as zero.
 
   python keepwarm_common.py --session "<transcript>"       # print the reading
 """
+import datetime as _dt
 import io
 import json
 import os
 import sys
+import time
 
 STATE_DIR = os.path.expanduser(os.environ.get("REPROMPT_STATE_DIR") or os.path.join("~", ".reprompt"))
 DEFAULT_WINDOW = 200000
@@ -43,6 +55,20 @@ WINDOW_EXCEEDED = False         # set by measure() when the last turn held more 
 TAIL_BYTES = 1_048_576          # the last assistant usage is always near the end
 COMPACT_PREP_PCT = 50.0         # context fill at which compaction prep is due
 COMPACT_FORM_PCT = 92.0         # context fill at which the compaction watch is due
+
+# On Windows a read of a state file can fail for a moment while another process replaces it, and os.replace can fail while another
+# process has the file open. A failed read used to count as "no state", and the next write then put only its few keys over the file:
+# the plan and every other key were gone. Now a failed read is tried again, and a writer never replaces a file it could not read.
+# A missing file is still {} (a new session).
+STATE_TRIES, STATE_WAIT_S = 6, 0.05
+LOCK_WAIT_S = 1.0               # a tick's or a hook's save waits this long for the lock
+ARM_LOCK_WAIT_S = 4.0           # an arming's save (the user's own word) waits longer before it says it was not recorded
+SAVE_MAX_S = 2.0                # the read, merge and replace tries after the lock stop trying after this long
+try:
+    import msvcrt as _msvcrt
+except ImportError:             # not Windows: flock
+    _msvcrt = None
+    import fcntl as _fcntl
 
 
 def session_key(transcript_path):
@@ -54,26 +80,144 @@ def state_path(key):
     return os.path.join(STATE_DIR, "%s.json" % key)
 
 
-def load_state(key):
-    try:
-        return json.loads(io.open(state_path(key), encoding="utf-8").read())
-    except Exception:
-        return {}
+def _lock(key, wait=None):
+    """An open handle holding this session's lock, or None when it could not be had within `wait` seconds (or the lock file
+    cannot be opened at all, for example when a folder sits at its name). The lock file is made once and never removed: the
+    operating system drops the lock when its holder's handle closes or its process ends. Release with _unlock."""
+    p = state_path(key) + ".lock"
+    end = time.time() + (LOCK_WAIT_S if wait is None else wait)
+    fd = None
+    while True:
+        try:
+            if fd is None:
+                fd = os.open(p, os.O_CREAT | os.O_RDWR)
+            if _msvcrt:
+                os.lseek(fd, 0, 0)
+                _msvcrt.locking(fd, _msvcrt.LK_NBLCK, 1)
+            else:
+                _fcntl.flock(fd, _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+            return fd
+        except OSError:
+            if time.time() >= end:
+                if fd is not None:
+                    os.close(fd)
+                return None
+            time.sleep(0.01)
 
 
-def save_state(key, updates):
-    """Read, merge, atomically replace. Keys the caller does not name are kept as they were."""
+def _unlock(fd):
     try:
-        os.makedirs(STATE_DIR, exist_ok=True)
-        cur = load_state(key)
-        cur.update(updates)
-        tmp = state_path(key) + ".tmp.%d" % os.getpid()
-        with io.open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(cur))
-        os.replace(tmp, state_path(key))
-        return cur
+        if _msvcrt:
+            os.lseek(fd, 0, 0)
+            _msvcrt.locking(fd, _msvcrt.LK_UNLCK, 1)
+        else:
+            _fcntl.flock(fd, _fcntl.LOCK_UN)
+    except OSError:
+        pass
+    finally:
+        try:
+            os.close(fd)        # closing the handle drops the lock in any case
+        except OSError:
+            pass
+
+
+def _read_state_why(key):
+    """(state, why). why is None when the state was read (a missing file is {}, a new session), "held" when the file could not
+    be opened after STATE_TRIES tries (another process has it), or "damaged" when it is not a JSON object (empty, cut short, a
+    list, not UTF-8). Only an OSError is tried again: a decode error is not a race (os.replace is atomic), so it answers at once."""
+    p = state_path(key)
+    for i in range(STATE_TRIES):
+        try:
+            with io.open(p, mode="rb") as fh:
+                raw = fh.read()
+        except FileNotFoundError:
+            return {}, None
+        except OSError:
+            if i + 1 < STATE_TRIES:
+                time.sleep(STATE_WAIT_S * (i + 1))
+            continue
+        try:
+            d = json.loads(raw.decode("utf-8"))
+        except Exception:
+            return {}, "damaged"
+        return (d, None) if isinstance(d, dict) else ({}, "damaged")
+    return {}, "held"
+
+
+def state_problem(key):
+    """None, "held" or "damaged" (see _read_state_why)."""
+    return _read_state_why(key)[1]
+
+
+def set_aside_state(key, now=None):
+    """Move a DAMAGED state file aside so a fresh one can start. The file is kept, renamed <session>.json.damaged-<YYYYMMDD-HHMMSS>
+    beside the others (-2, -3 and so on when that name is taken); no reader lists it, they read *.json. Never removed, never
+    replaced. Returns the new path, or None (nothing damaged, or the move failed). A file held by another process is never moved."""
+    try:
+        if state_problem(key) != "damaged":
+            return None
+        p = state_path(key)
+        q0 = p + ".damaged-" + (now or _dt.datetime.now()).strftime("%Y%m%d-%H%M%S")
+        q, n = q0, 1
+        while os.path.exists(q):
+            n += 1
+            if n > 99:
+                return None
+            q = "%s-%d" % (q0, n)
+        os.rename(p, q)         # rename, not replace: never overwrites
+        return q
     except Exception:
         return None
+
+
+def load_state(key):
+    return _read_state_why(key)[0]
+
+
+def save_state(key, updates, wait=None):
+    """Read, merge, atomically replace, under this session's lock. Keys the caller does not name are kept as they were. Returns the
+    new state, or None when nothing was written: the lock could not be had within `wait` seconds (LOCK_WAIT_S when None; no write
+    ever happens without it), the file exists but could not be read (it is never replaced with only these keys), or it could not be
+    replaced within STATE_TRIES tries or SAVE_MAX_S seconds. Each try reads and merges again. It is not re-entrant: a save made while
+    another save of the same session waits for the lock in the same process returns None after `wait`."""
+    tmp = lock = None
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        lock = _lock(key, wait)
+        if lock is None:
+            return None
+        tmp = state_path(key) + ".tmp.%d" % os.getpid()
+        stop = time.time() + SAVE_MAX_S
+        for i in range(STATE_TRIES):
+            if i and time.time() > stop:
+                break
+            cur, why = _read_state_why(key)
+            if why:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                return None
+            cur.update(updates)
+            with io.open(tmp, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(cur))
+            try:
+                os.replace(tmp, state_path(key))
+                return cur
+            except PermissionError:
+                if i + 1 < STATE_TRIES:
+                    time.sleep(STATE_WAIT_S * (i + 1))
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        return None
+    except Exception:
+        try:
+            if tmp and os.path.exists(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+        return None
+    finally:
+        if lock is not None:
+            _unlock(lock)
 
 
 def context_window():
