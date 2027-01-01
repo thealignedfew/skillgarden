@@ -1274,19 +1274,37 @@ def ps_result():
     return _PS_LAST[0]
 
 
-def ps(script):
+def ps(script, env=None):
+    """v25d: run a PowerShell script. The script text is FIXED: no word of a title, a reply, a name or a path is ever put into it, because no quoting is safe against
+    every quote character PowerShell knows (it ends a single-quoted string at U+2018, U+2019, U+201A and U+201B as well as at the apostrophe). Text goes in `env`,
+    {"CHIME_X": text}, as environment variables that the script reads as $env:CHIME_X; pstext() cleans each value first."""
     _PS_LAST[0] = ""
     try:
+        e = None
+        if env:
+            e = dict(os.environ)
+            e.update({str(k): pstext(v, 520) for k, v in env.items()})
         r = subprocess.run([PS, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-                           timeout=20, capture_output=True, creationflags=0x08000000)   # CREATE_NO_WINDOW
+                           timeout=20, capture_output=True, creationflags=0x08000000, env=e)   # CREATE_NO_WINDOW
         err = (r.stderr or b"").decode("utf-8", "replace").strip().replace("\r", " ").replace("\n", " ")[:100]
         _PS_LAST[0] = "powershell exit %s%s" % (r.returncode, ("; " + err) if (r.returncode and err) else "")
     except Exception as e:
         _PS_LAST[0] = "powershell failed: %s" % type(e).__name__
 
 
-def q(s):
-    return (s or "").replace("'", "''").replace("\r", " ").replace("\n", " ")[:200]
+def pstext(s, n=200):
+    """v25d: text for a PowerShell script's environment: NUL, CR and LF become spaces (an environment value cannot hold a NUL), cut at n characters (200 for words and
+    titles as before; paths are cut longer). Nothing is quoted: the text never enters the script."""
+    return str(s or "").replace("\x00", " ").replace("\r", " ").replace("\n", " ")[:n]
+
+
+def pvol(v):
+    """v25d: the volume as text for the script's environment (a finite number from 0 to 1; anything else, including nan and inf, plays at full volume, not as a script error)."""
+    try:
+        x = float(v)
+        return "%s" % x if 0.0 <= x <= 1.0 else "1.0"
+    except Exception:
+        return "1.0"
 
 
 def toast(title, body):
@@ -1299,12 +1317,11 @@ def toast(title, body):
         return
     ps("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null;"
        "$t = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02);"
-       "$x = $t.GetElementsByTagName('text'); $x.Item(0).AppendChild($t.CreateTextNode('%s')) > $null; $x.Item(1).AppendChild($t.CreateTextNode('%s')) > $null;"
+       "$x = $t.GetElementsByTagName('text'); $x.Item(0).AppendChild($t.CreateTextNode([string]$env:CHIME_TITLE)) > $null; $x.Item(1).AppendChild($t.CreateTextNode([string]$env:CHIME_BODY)) > $null;"
        "%s"
        "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('%s').Show([Windows.UI.Notifications.ToastNotification]::new($t))"
-       % (q(title), q(body),
-          "$a = $t.CreateElement('audio'); $a.SetAttribute('silent', 'true'); $t.DocumentElement.AppendChild($a) > $null;"
-          if silent else "", APP_ID))
+       % ("$a = $t.CreateElement('audio'); $a.SetAttribute('silent', 'true'); $t.DocumentElement.AppendChild($a) > $null;"
+          if silent else "", APP_ID), env={"CHIME_TITLE": pstext(title), "CHIME_BODY": pstext(body)})
 
 
 SPEAK = (_C.get("speak_names") or "attention").lower()
@@ -1453,13 +1470,13 @@ def speak(label, phrase=None):
         return
     clip = voice_clip(words, voice) if voice else None
     if clip:
-        ps("Add-Type -AssemblyName PresentationCore; $p = New-Object System.Windows.Media.MediaPlayer; $p.Open([uri]'%s'); $p.Volume = %s; $p.Play();"
+        ps("Add-Type -AssemblyName PresentationCore; $p = New-Object System.Windows.Media.MediaPlayer; $p.Open([uri][string]$env:CHIME_PATH); $p.Volume = [double]$env:CHIME_VOL; $p.Play();"
            "$i = 0; while (-not $p.NaturalDuration.HasTimeSpan -and $i -lt 30) { Start-Sleep -Milliseconds 100; $i++ };"
            "$s = 3; if ($p.NaturalDuration.HasTimeSpan) { $s = [Math]::Min(10, $p.NaturalDuration.TimeSpan.TotalSeconds + 0.3) }; Start-Sleep -Seconds $s; $p.Close()"
-           % (q(clip), vol))
+           , env={"CHIME_PATH": pstext(clip, 520), "CHIME_VOL": pvol(vol)})
         return ps_result()
     ps("Add-Type -AssemblyName System.Speech; $v = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-       "$v.Rate = 0; $v.Volume = 100; $v.Speak('%s'); $v.Dispose()" % q(words))
+       "$v.Rate = 0; $v.Volume = 100; $v.Speak([string]$env:CHIME_WORDS); $v.Dispose()", env={"CHIME_WORDS": pstext(words)})
     return ps_result()
 
 
@@ -1681,10 +1698,10 @@ def play(key):
     ensure_generated(path)
     asked = time.time()
     if path.lower().endswith(".mp3") and os.path.exists(path):
-        ps("Add-Type -AssemblyName PresentationCore; $p = New-Object System.Windows.Media.MediaPlayer; $p.Open([uri]'%s'); $p.Volume = %s; $p.Play();"
+        ps("Add-Type -AssemblyName PresentationCore; $p = New-Object System.Windows.Media.MediaPlayer; $p.Open([uri][string]$env:CHIME_PATH); $p.Volume = [double]$env:CHIME_VOL; $p.Play();"
            "$i = 0; while (-not $p.NaturalDuration.HasTimeSpan -and $i -lt 30) { Start-Sleep -Milliseconds 100; $i++ };"
            "$s = 3; if ($p.NaturalDuration.HasTimeSpan) { $s = [Math]::Min(10, $p.NaturalDuration.TimeSpan.TotalSeconds + 0.3) }; Start-Sleep -Seconds $s; $p.Close()"
-           % (q(path), vol))
+           , env={"CHIME_PATH": pstext(path, 520), "CHIME_VOL": pvol(vol)})
         done = ps_result()
         if done == "powershell exit 0":
             play_note(key, "PLAYED", done, asked)
