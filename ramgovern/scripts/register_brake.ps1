@@ -26,21 +26,21 @@ $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $home1 = $env:RAMGOVERN_HOME
 if (-not $home1) {
-    foreach ($d in @($here, (Split-Path $here -Parent))) { if ($d -and (Test-Path (Join-Path $d 'govern.json'))) { $home1 = $d; break } }
+    foreach ($d in @($here, (Split-Path $here -Parent))) { if ($d -and (Test-Path -LiteralPath (Join-Path $d 'govern.json'))) { $home1 = $d; break } }
 }
 if (-not $home1) { $home1 = Join-Path $env:USERPROFILE '.threadops\ramgovern' }
 $jobs = @(@{ Name = 'ramgovern-brake'; Script = 'brake.ps1'; Args = "-Config `"$(Join-Path $home1 'brake.json')`" -Log `"$(Join-Path $home1 'govern.log')`"" })
 if (-not $NoSampler) { $jobs += @{ Name = 'ramgovern-sampler'; Script = 'sampler.ps1'; Args = "-OutDir `"$home1`"" } }
 foreach ($j in $jobs) {
     $script = Join-Path $here $j.Script
-    if (-not (Test-Path $script)) { throw "$($j.Script) not found beside this script ($script)" }
+    if (-not (Test-Path -LiteralPath $script)) { throw "$($j.Script) not found beside this script ($script)" }
     $arg = "--headless powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$script`" $($j.Args)"
     if ($DryRun) {
         Write-Output "WOULD register $($j.Name): conhost.exe $arg"
         continue
     }
     if (Get-ScheduledTask -TaskName $j.Name -ErrorAction SilentlyContinue) { Write-Output "$($j.Name) already registered; nothing changed"; continue }
-    if (-not (Test-Path $home1)) { New-Item -ItemType Directory -Path $home1 -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $home1)) { New-Item -ItemType Directory -Path $home1 -Force | Out-Null }
     $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument $arg
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
     $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited

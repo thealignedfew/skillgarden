@@ -48,7 +48,26 @@ def stub_stagecraft(d):
 
 
 def run(args, **kw):
-    return subprocess.run([sys.executable, '-I', SCRIPT] + args, capture_output=True, text=True, timeout=120, **kw)
+    return subprocess.run([sys.executable, '-I', '-B', SCRIPT] + args, capture_output=True, text=True, timeout=120, **kw)
+
+
+def load_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('build_dashboard_under_test', SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# log lines as govern.ps1 and govern_posttick.py write them (after the time stamp)
+DRY_LINE = ('stage1 task DRY: 5 idle of 9 claude; resident 1000 MB; free 3000 MB; storm n/a; failed 0; 0 ms; '
+            'skipped fg 0 recent 2 busy 1 own 0 quiet 0 young 1 claudehost 0 exempt 0 recheck 0 gone 0; run 1 s')
+CALM_LINE = ('stage1 task APPLY: 5 idle of 9 claude; resident 1000 -> 300 (2s) -> 400 (30s) MB; free 2000 -> 2700 -> 2600 MB; '
+             'cpu-within-30s 1 of 5; storm none; failed 0; 150 ms; trimmed 5 of 5 idle; run 31 s')
+STORM_LINE = ('stage1 task APPLY: 5 idle of 9 claude; resident 1000 -> 300 (2s) -> 900 (30s) MB; free 2000 -> 2700 -> 2100 MB; '
+              'cpu-within-30s 5 of 5; storm pid 123 6.2 cpu-s in 10.0 s, sentinel pagesIn n/a, own pagesin-max 900/s '
+              'HALTED govern.stop written; failed 0; 150 ms; trimmed 5 of 5 idle; run 31 s')
+NOOP_LINE = 'stage1 posttick RUN session abc12345: NOOP govern.stop present (storm halt); 3 ms'
 
 
 @unittest.skipIf(NOW.hour == 0 and NOW.minute < 10, 'a build just after midnight splits "today" across two days')
@@ -115,6 +134,11 @@ class Page(unittest.TestCase):
         self.assertIn('hogapp', self.html)
         self.assertNotIn('>smallapp<', self.html)
 
+    def test_no_control_characters_on_the_page(self):
+        # a backslash in the page template once turned scripts\b... into a backspace byte (0.3.2)
+        self.assertIsNone(re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', self.html))
+        self.assertIn('scripts' + chr(92) + 'build_dashboard.py', self.html)
+
     def test_no_private_names_on_the_page(self):
         for bad in ("E:" + chr(92), "C:" + chr(92) + "Users", "@"):
             self.assertNotIn(bad, self.html)
@@ -152,10 +176,7 @@ class NoStagecraft(unittest.TestCase):
 class Wording(unittest.TestCase):
     """A count of one reads as one: '1 storm', '1 error', '1 day'."""
     def test_count_helper(self):
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('build_dashboard_under_test', SCRIPT)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        mod = load_module()
         self.assertEqual(mod.count(0, 'storm'), '0 storms')
         self.assertEqual(mod.count(1, 'storm'), '1 storm')
         self.assertEqual(mod.count(2, 'error'), '2 errors')
@@ -166,8 +187,10 @@ class Wording(unittest.TestCase):
             make_home(d)
             stamp = (NOW - timedelta(minutes=1)).strftime('%Y-%m-%d %H:%M:%S') + ' -05:00'
             with open(os.path.join(d, 'govern.log'), 'a', encoding='utf-8') as fh:
-                fh.write(stamp + ' stage1 task APPLY: 5 idle of 9 claude; resident 1000 -> 300 (2s) -> 400 (30s) MB; storm halted; failed 0\n')
+                fh.write(stamp + ' ' + STORM_LINE + '\n')
                 fh.write(stamp + ' stage1 task ERROR: could not read the process list\n')
+                fh.write(stamp + ' ' + DRY_LINE + '\n')        # neither a DRY line nor a halted posttick line is a storm
+                fh.write(stamp + ' ' + NOOP_LINE + '\n')
             out = os.path.join(d, 'page.html')
             r = run(['--samples', d, '--log', os.path.join(d, 'govern.log'), '--config', os.path.join(d, 'brake.json'),
                      '--out', out, '--days', '1', '--stagecraft', stub_stagecraft(d)])
@@ -177,6 +200,34 @@ class Wording(unittest.TestCase):
             self.assertIn('1 storm, 1 error in 1 day', page)
             self.assertNotIn('1 storms', page)
             self.assertNotIn('1 errors', page)
+
+
+class StormCount(unittest.TestCase):
+    """Only an APPLY line whose storm field names a process is a storm (0.3.2): 'storm n/a' on every DRY line was counted."""
+    def storms(self, *bodies):
+        mod = load_module()
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'govern.log')
+            stamp = (NOW - timedelta(minutes=1)).strftime('%Y-%m-%d %H:%M:%S') + ' -05:00'
+            with open(p, 'w', encoding='utf-8') as fh:
+                for b in bodies:
+                    fh.write(stamp + ' ' + b + '\n')
+            return mod.parse_log(p, NOW - timedelta(days=1))[2]
+
+    def test_dry_line_is_not_a_storm(self):
+        self.assertEqual(self.storms(DRY_LINE), 0)
+
+    def test_apply_storm_none_is_not_a_storm(self):
+        self.assertEqual(self.storms(CALM_LINE), 0)
+
+    def test_posttick_halt_line_is_not_a_storm(self):
+        self.assertEqual(self.storms(NOOP_LINE), 0)
+
+    def test_apply_line_naming_a_pid_is_one_storm(self):
+        self.assertEqual(self.storms(STORM_LINE), 1)
+
+    def test_mixed_log_counts_the_storm_only(self):
+        self.assertEqual(self.storms(DRY_LINE, DRY_LINE, CALM_LINE, NOOP_LINE, STORM_LINE, DRY_LINE), 1)
 
 
 if __name__ == '__main__':

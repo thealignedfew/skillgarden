@@ -15,7 +15,8 @@
 # and exits. It never trims inline and never prints anything (a Stop hook's output can reach the model).
 #
 # Guarantees:
-#   1  returns within 200 ms on every path; a trim spawns detached and the hook exits; stdout and stderr stay empty.
+#   1  its own work, its imports included, takes well under 200 ms on every path (on a busy machine the Python start alone can
+#      take longer); the time on each log line is that own work. A trim spawns detached and the hook exits; stdout and stderr stay empty.
 #   2  exit 0 and do nothing when: the state file is absent or unreadable, last_tick is null or older than the window,
 #      "stopped" is true, govern.json is unreadable or has enabled false, or govern.stop exists. Python -I, stdlib only.
 #   3  one trim per tick: posttick.state.json remembers the last_tick value it already trimmed for, so a human turn inside the
@@ -28,15 +29,13 @@
 #   --govern-dir DIR   directory holding govern.json, govern.stop, posttick.state.json (default: this script's folder)
 #   --spawn-probe FILE spawn a harmless PowerShell that writes FILE, with the SAME creation flags as the real trim, to
 #                      prove the child outlives the hook (used instead of trimming a session during the test)
+import time
+T0 = time.perf_counter()   # 0.3.3: started before the hook's own imports, so the time it logs is all of its own work
 import sys
 import os
 import re
 import json
-import time
-import datetime
-import subprocess
-
-T0 = time.perf_counter()
+# datetime, subprocess and ctypes are imported where they are used (0.3.3): most turn ends need none of them
 GOV_DEFAULT = os.path.dirname(os.path.abspath(__file__))
 POWERSHELL = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0",
                           "powershell.exe")
@@ -57,6 +56,7 @@ PROBE = arg("--spawn-probe")
 
 
 def stamp():
+    import datetime
     # local time with the UTC offset, the same shape as the engine's lines: 2026-01-15 09:30:00 +01:00
     now = datetime.datetime.now().astimezone()
     off = now.strftime("%z")
@@ -91,7 +91,72 @@ def log(line):
         pass
 
 
+def chain_ancestor():
+    # 0.3.3: walk up the parent chain one process at a time (OpenProcess, the image name, the parent id), which costs the same
+    # however many processes the machine runs. Returns the claude.exe pid, 0 when the chain has none, or None when a hop
+    # cannot be read (then the caller falls back to the snapshot walk). A parent that started after its child is a reused id:
+    # the real parent is gone, so the answer is 0.
+    import ctypes
+    from ctypes import wintypes
+
+    class PBI(ctypes.Structure):
+        _fields_ = [("ExitStatus", ctypes.c_void_p), ("PebBaseAddress", ctypes.c_void_p), ("AffinityMask", ctypes.c_void_p),
+                    ("BasePriority", ctypes.c_void_p), ("UniqueProcessId", ctypes.c_void_p),
+                    ("InheritedFromUniqueProcessId", ctypes.c_void_p)]
+
+    k32 = ctypes.windll.kernel32
+    nt = ctypes.windll.ntdll
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    nt.NtQueryInformationProcess.restype = ctypes.c_long
+    nt.NtQueryInformationProcess.argtypes = [wintypes.HANDLE, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong,
+                                             ctypes.POINTER(ctypes.c_ulong)]
+    pid = os.getpid()
+    child_ct = None
+    for _ in range(10):
+        if not pid:
+            return 0
+        h = k32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return None
+        try:
+            buf = ctypes.create_unicode_buffer(32768)
+            n = wintypes.DWORD(32768)
+            if not k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
+                return None
+            ft = [wintypes.FILETIME() for _ in range(4)]
+            if not k32.GetProcessTimes(h, *[ctypes.byref(f) for f in ft]):
+                return None
+            ct = (ft[0].dwHighDateTime << 32) | ft[0].dwLowDateTime
+            if child_ct is not None and ct > child_ct:
+                return 0
+            if os.path.basename(buf.value).lower() == "claude.exe":
+                return pid
+            pbi = PBI()
+            if nt.NtQueryInformationProcess(h, 0, ctypes.byref(pbi), ctypes.sizeof(pbi), None) != 0:
+                return None
+            child_ct = ct
+            pid = int(pbi.InheritedFromUniqueProcessId or 0)
+        finally:
+            k32.CloseHandle(h)
+    return 0
+
+
 def claude_ancestor():
+    # 0.3.3: the parent chain first; the full snapshot only when a hop of the chain cannot be read. Returns (pid, which).
+    try:
+        pid = chain_ancestor()
+    except Exception:
+        pid = None
+    if pid is not None:
+        return pid, "chain"
+    return snapshot_ancestor(), "snapshot"
+
+
+def snapshot_ancestor():
     # walk up from this process to the first claude.exe (the session this hook belongs to); stdlib ctypes only
     import ctypes
     from ctypes import wintypes
@@ -134,6 +199,7 @@ def claude_ancestor():
 
 
 def spawn(cmd):
+    import subprocess
     # detached: the hook exits at once and the child carries on; no window, own process group
     flags = 0x08000000 | 0x00000200   # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
     subprocess.Popen(cmd, creationflags=flags, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -185,6 +251,7 @@ def main():
     lt = st.get("last_tick")
     if not lt:
         return done("NOOP last_tick null")
+    import datetime
     try:
         window = float(cfg.get("posttick_window_seconds", 120))
         age = (datetime.datetime.now() - datetime.datetime.fromisoformat(str(lt))).total_seconds()
@@ -199,21 +266,21 @@ def main():
         pt = {}
     if pt.get(sid) == lt:
         return done("NOOP already trimmed for this tick")
-    pid = claude_ancestor()
+    pid, which = claude_ancestor()
     if not pid and not PROBE:
-        return done("NOOP no claude.exe ancestor found")
+        return done("NOOP no claude.exe ancestor found", "via " + which)
 
     engine = os.path.join(GOV, "govern.ps1")
     if PROBE:
         # the probe path travels in the environment, never inside the script text (0.2.3)
         os.environ["RAMGOVERN_PROBE_FILE"] = PROBE
         cmd = [POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-               "Start-Sleep -Milliseconds 800; Set-Content -LiteralPath $env:RAMGOVERN_PROBE_FILE -Value 'child outlived the hook'"]
+               "Start-Sleep -Milliseconds 3000; Set-Content -LiteralPath $env:RAMGOVERN_PROBE_FILE -Value 'child outlived the hook'"]
     else:
         cmd = [POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", engine,
                "-Mode", "self", "-TargetPid", str(pid), "-Apply"]
     if DRY:
-        return done("WOULD TRIM claude pid %s" % pid, "last_tick %.0f s old, window %.0f s" % (age, window))
+        return done("WOULD TRIM claude pid %s" % pid, "via %s, last_tick %.0f s old, window %.0f s" % (which, age, window))
     try:
         spawn(cmd)
         pt[sid] = lt
@@ -227,7 +294,7 @@ def main():
             pass
     except Exception as e:
         return done("NOOP spawn failed %s" % type(e).__name__)
-    return done("SPAWNED", "pid %s, last_tick %.0f s old" % (pid, age))
+    return done("SPAWNED", "pid %s via %s, last_tick %.0f s old" % (pid, which, age))
 
 
 if __name__ == "__main__":

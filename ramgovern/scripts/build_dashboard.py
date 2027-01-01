@@ -1,4 +1,4 @@
-"""build_dashboard.py  ramgovern 0.2.4: build the RAM dashboard page.
+"""build_dashboard.py  ramgovern 0.3.3: build the RAM dashboard page.
 
 Reads three local sources and writes one self-contained HTML page, then adds the stagecraft include file:
   sampler files   samples-YYYYMMDD.jsonl from sampler.ps1 (free RAM, commit, processor use, the busiest programs)
@@ -26,6 +26,8 @@ from brake_suggest import load_samples, suggest, struggling, home  # noqa: E402
 
 LOG_RE = re.compile(r'^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ([+-]\d{2}:\d{2}|[A-Z]{3,4}) (.*)$')
 TRIM_RE = re.compile(r'^(stage[12]) (task|self|seat) (?:APPLY|TRIMMED): .*?resident (\d+) -> (\d+) \(2s\) -> (\d+) \(30s\) MB')
+# 0.3.2: only an APPLY line can carry a storm; a DRY line says 'storm n/a' and a calm APPLY line 'storm none'
+STORM_RE = re.compile(r'^stage[12] (?:task|self|seat) APPLY: .*?; storm (.*?); failed ')
 LIM = {'free_mb': 500, 'commit_pct': 95, 'cpu_pct': 90, 'late_pct': 20}   # what counts as struggling; main() sets it from the options
 E = html.escape
 
@@ -52,7 +54,8 @@ def parse_log(path, since):
             body = m.group(3)
             if 'ERROR' in body:
                 errors += 1
-            if re.search(r'storm (?!none)', body) and '0 storms' not in body:
+            sm = STORM_RE.match(body)
+            if sm and sm.group(1).strip() not in ('none', 'n/a'):
                 storms += 1
             tm = TRIM_RE.match(body)
             if tm:
@@ -447,7 +450,7 @@ svg.chart .sl {{ fill: none; stroke-width: 1.6; }}
 <tr><td>Struggling, last hour</td><td>RAM now</td><td>Samples in the last 60 minutes that count as struggling (see the assumed values), divided by all samples in that hour.</td><td>sampler files</td></tr>
 <tr><td>Lowest free RAM today</td><td>RAM now</td><td>The smallest availMB among today's samples (local time).</td><td>sampler files</td></tr>
 <tr><td>Trims today, GB held off</td><td>RAM now</td><td>Count of today's trim lines in govern.log; held off is the sum over them of resident before minus resident 30 seconds after.</td><td>govern.log</td></tr>
-<tr><td>Brakes today; storms; errors</td><td>RAM now</td><td>Count of today's brake lines that slowed a process; lines with a storm other than "storm none"; lines with ERROR, over the page's days.</td><td>govern.log</td></tr>
+<tr><td>Brakes today; storms; errors</td><td>RAM now</td><td>Count of today's brake lines that slowed a process; APPLY lines whose storm field names a process (a page-in storm; "storm none" and a DRY line's "storm n/a" are not storms); lines with ERROR, over the page's days.</td><td>govern.log</td></tr>
 <tr><td>Heat grid cell</td><td>RAM now</td><td>For one hour, samples that count as struggling, divided by all samples in that hour. The colour is that share divided by the 95th percentile of the week's non-zero hours, capped at 1, so the scale is relative to the week.</td><td>sampler files</td></tr>
 <tr><td>Suggestion window, first and last seen, hours seen, running now</td><td>Brake</td><td>Each window (1, 3, 7, 14 days) is computed separately from the samples in it. First and last seen are the earliest and latest struggling samples where the program was among the busiest at half a core or more; hours seen counts distinct clock hours among them. Running now is the number of copies of that program name in the Windows task list when the page was built.</td><td>sampler files, Windows task list</td></tr>
 <tr><td>Suggestion verdict</td><td>Brake</td><td>A program among the five busiest at 50 percent CPU or more in at least 15 percent of struggling samples is "suggest", unless it is protected, already a target, or in front in over 5 percent of all samples ("your own app").</td><td>sampler files, brake.json</td></tr>
@@ -469,7 +472,7 @@ svg.chart .sl {{ fill: none; stroke-width: 1.6; }}
 <section id="method-limits" data-pb-tab="method"><h2>Limits: what this page cannot tell you</h2>
 <p>The busiest programs are ranked by processor use, not memory, so a program that holds memory but is idle never shows in the suggestions. The page is a capture: it is as current as the dates at the right, not live. A brake that slowed a program does not prove the program caused the strain.</p></section>
 <section id="method-rebuild" data-pb-tab="method"><h2>How to rebuild or extend this page</h2>
-<p>Run scripts\build_dashboard.py with Python 3 on the machine; it reads the sources above and writes the page, then adds the stagecraft include file. It needs the stagecraft skill installed and stops with a message if it is not. Do not change the page key ramgovern-dashboard or the tab ids now, governor, brake and method, or readers lose their saved setup. Add a brake target only with the owner's yes; never from this page's suggestions alone.</p></section>
+<p>Run scripts\\build_dashboard.py with Python 3 on the machine; it reads the sources above and writes the page, then adds the stagecraft include file. It needs the stagecraft skill installed and stops with a message if it is not. Do not change the page key ramgovern-dashboard or the tab ids now, governor, brake and method, or readers lose their saved setup. Add a brake target only with the owner's yes; never from this page's suggestions alone.</p></section>
 <script>
 (function () {{
   var box = document.getElementById('winbox'); if (!box) return;

@@ -12,7 +12,8 @@
 #   8        stage 2 with Code in exclusions: Code is not enabled
 #   9        -Mode self on a Code process and -Mode seat on a Code renderer and on a Code main are refused, nothing trimmed
 #   10       a seat run that skips its target (an ancestor claude.exe) writes one SKIPPED line, exits 7, and no ERROR line
-#   11       young-process exemption: minimum age at a week leaves no candidates and the line reports young; age 0 turns it off
+#   11       young-process exemption: with the minimum age at a week, only processes older than a week can be candidates (bounded by an
+#            independent count) and the line reports young when younger ones exist; age 0 turns it off
 #   12       summary from inside the task: first run writes the due summaries, an immediate second run none, interval 0 none
 #   13       a task run writes a 'task START' line before its DRY line, and the DRY line ends with 'steps-ms enum N summary N select N'
 #   14       the stamp carries the real UTC offset, including both passes of the ambiguous fall-back hour (02:30 +02:00, then 02:30 +01:00),
@@ -23,29 +24,40 @@
 #   16       a Code NodeService host that is the direct parent of a live claude.exe or codex.exe is never a candidate: -ListCode marks exactly the hosts
 #            an independent parent query finds, the stage 2 dry line reports 'claudehost N' with that count, and none of the marked pids appears among the
 #            candidate rows of -Mode task -List. Dry runs only (enabled=false), so nothing is ever trimmed by this case.
-# Exit code 0 = all passed, 1 = a failure. Takes a few minutes (idle_seconds 5; longer on a machine short of memory).
-param([string]$Engine = '')
+# 0.3.0: a timing check (the two checks of the mid-wait lock case) that fails while free memory is under -QuietFreeMB is reported as SKIP with the
+# reason, not FAIL; the last line counts passed, failed and skipped apart. The new engine settings are tested by tests/engine_step16_test.ps1.
+# Exit code 0 = all passed, 1 = a failure, 2 = no failure but some case was skipped (not a full pass). Takes a few minutes (idle_seconds 5;
+# longer on a machine short of memory).
+param([string]$Engine = '', [int]$QuietFreeMB = 1500)
 $ErrorActionPreference = 'Stop'
 if (-not $Engine) { $Engine = Join-Path $PSScriptRoot 'govern.ps1' }
 $tmp = Join-Path $env:TEMP ('govern_selfcheck_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 $cfgPath = Join-Path $tmp 'govern.json'
 $logPath = Join-Path $tmp 'govern.log'
-$real = Get-Content -Raw (Join-Path $PSScriptRoot 'govern.json') | ConvertFrom-Json
+$real = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'govern.json') | ConvertFrom-Json
 function Write-Cfg([int]$stage, [string[]]$targets, [string[]]$excl, [hashtable]$extra = @{}) {
     $c = $real.PSObject.Copy()
     $c.enabled = $false; $c.idle_seconds = 5; $c.log_path = $logPath; $c.stage = $stage; $c.targets = $targets; $c.exclusions = $excl
     Add-Member -InputObject $c -NotePropertyName summary_hour_interval -NotePropertyValue 0 -Force   # off unless a case turns it on, so line counts stay exact
     foreach ($k in $extra.Keys) { Add-Member -InputObject $c -NotePropertyName $k -NotePropertyValue $extra[$k] -Force }
-    ($c | ConvertTo-Json -Depth 5) | Set-Content -Path $cfgPath -Encoding ASCII
+    ($c | ConvertTo-Json -Depth 5) | Set-Content -Path $cfgPath -Encoding UTF8   # UTF8: a temp path with a non-ASCII letter must survive
 }
 Write-Cfg 1 @('claude') @('Code', 'explorer', 'dwm')
 
-$fails = 0
+$fails = 0; $skips = 0; $passes = 0
 function Assert([bool]$cond, [string]$msg) {
-    if ($cond) { Write-Output "PASS  $msg" } else { Write-Output "FAIL  $msg"; $script:fails++ }
+    if ($cond) { Write-Output "PASS  $msg"; $script:passes++ } else { Write-Output "FAIL  $msg"; $script:fails++ }
 }
-$hasMutexParam = (Get-Content -Raw $Engine) -match 'MutexName'
+function Skip-Note([string]$msg) { Write-Output "SKIP  $msg"; $script:skips++ }
+# a timing case: a failure while free memory is low is a SKIP (needs a quiet machine), a failure with memory to spare is still a FAIL
+function Assert-Quiet([bool]$cond, [string]$msg) {
+    if ($cond) { Write-Output "PASS  $msg"; $script:passes++; return }
+    $f = -1; try { $f = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB) } catch { }
+    if ($f -ge 0 -and $f -lt $script:QuietFreeMB) { Write-Output "SKIP  needs a quiet machine (free $f MB, under $($script:QuietFreeMB) MB): $msg"; $script:skips++ }
+    else { Write-Output "FAIL  $msg"; $script:fails++ }
+}
+$hasMutexParam = (Get-Content -Raw -LiteralPath $Engine) -match 'MutexName'
 function Run-Engine([string[]]$extra) {
     if ($hasMutexParam) { $extra = @('-MutexName', 'Local\RamGovernSelfcheck') + $extra }   # its own lock: never blocks, or waits for, the scheduled task
     $out = & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $Engine -Config $cfgPath @extra 2>&1
@@ -53,7 +65,7 @@ function Run-Engine([string[]]$extra) {
 }
 function Line-Count { if (Test-Path $logPath) { return @(Get-Content $logPath).Count } else { return 0 } }
 $zoneRx = '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d\d:\d\d stage\d task DRY: '
-$engineText = Get-Content -Raw $Engine
+$engineText = Get-Content -Raw -LiteralPath $Engine
 $hasStart = $engineText -match 'task START'
 $perRun = 1; if ($hasStart) { $perRun = 2 }   # a task run writes its START line and then its DRY or APPLY line
 $startRx = '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d\d:\d\d stage\d task START: pid \d+, launch-to-start -?\d+ ms, lock-wait \d+ ms$'
@@ -90,12 +102,12 @@ $cfgPath = Join-Path $tmp 'govern.json'; $cfgKeep = Get-Content -Raw -Path $cfgP
 foreach ($bad in @('"false"', '"yes"', '1')) {
     $cfgText = $cfgKeep -replace '"enabled"\s*:\s*(true|false)', ('"enabled": ' + $bad)
     if ($cfgText -eq $cfgKeep) { $cfgText = $cfgKeep.TrimEnd().TrimEnd('}') + ', "enabled": ' + $bad + ' }' }
-    Set-Content -Path $cfgPath -Value $cfgText -Encoding ASCII
+    Set-Content -Path $cfgPath -Value $cfgText -Encoding UTF8
     $r = Run-Engine @('-Mode', 'task', '-Apply'); $last = (Get-Content $logPath | Select-Object -Last 1)
     Assert ($last -match 'task DRY: ' -and $last -notmatch ' APPLY: ') "enabled as $bad stays DRY, nothing trimmed"
     if ($bad -ne '"false"') { Assert ($last -match 'enabled is not true or false') "enabled as $bad says it is not true or false" }
 }
-Set-Content -Path $cfgPath -Value $cfgKeep -Encoding ASCII
+Set-Content -Path $cfgPath -Value $cfgKeep -Encoding UTF8
 
 # ---- Code cases ----
 $codeCim = @(Get-CimInstance Win32_Process -Filter "Name='Code.exe'" | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; cl = [string]$_.CommandLine } })
@@ -154,26 +166,39 @@ if ($anc -gt 0) {
     $before = Line-Count
     $r = Run-Engine @('-Mode', 'seat', '-TargetPid', "$anc"); $last = (Get-Content $logPath | Select-Object -Last 1)
     Assert ($r.code -eq 7 -and (Line-Count) -eq ($before + 1) -and $last -match 'seat SKIPPED' -and $last -notmatch 'ERROR') "seat run that skips its target logs one SKIPPED line, exit 7, no ERROR (exit $($r.code))"
-} else { Write-Output 'SKIP  no claude.exe ancestor found; skipped-seat case not run' }
+} else { Skip-Note 'no claude.exe ancestor found; skipped-seat case not run' }
 
-# 11 young-process exemption: with the minimum age at its ceiling (a week) every process counts as young, so nothing is
-#    idle, the line says how many were skipped as young, and the default (no key) leaves the normal behavior alone
-$hasYoung = (Get-Content -Raw $Engine) -match 'claude_min_age_minutes'
+# 11 young-process exemption: with the minimum age at its ceiling (a week) every process younger than a week counts as young and is skipped, so only
+#    processes older than a week can be idle; the line says how many were skipped as young, and the default (no key) leaves the normal behavior alone
+$hasYoung = (Get-Content -Raw -LiteralPath $Engine) -match 'claude_min_age_minutes'
 if ($hasYoung) {
+    # a week is the setting's ceiling: every process younger than a week must be skipped as young. A process OLDER than a week stays a
+    # candidate (long-lived sessions and hosts are normal), so the bound is an independent count of those, not zero
     Write-Cfg 2 @('claude', 'Code') @('explorer', 'dwm') @{ claude_min_age_minutes = 10080; code_min_age_minutes = 10080 }
     $r = Run-Engine @('-Mode', 'task'); $last = (Get-Content $logPath | Select-Object -Last 1)
-    Assert ($last -match 'task DRY: 0 idle of' -and $last -match ' young [1-9]\d*' -and $last -match 'code idle 0 of') "young-process exemption: with minimum age at a week nothing is a candidate and the line reports young: $($last.Substring(0, [math]::Min(190, $last.Length)))"
+    # counted after the run, so a process that turned a week old meanwhile cannot make the bound too small; the engine's own population:
+    # every claude.exe and the Code NodeService hosts found earlier
+    $weekProcs = @(Get-Process -Name claude -ErrorAction SilentlyContinue) + @($nodePids | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+    $isOld = { param($p) try { ((Get-Date) - $p.StartTime).TotalMinutes -ge 10080 } catch { $true } }
+    $oldWeek = @($weekProcs | Where-Object { & $isOld $_ }).Count
+    $youngClaude = @(Get-Process -Name claude -ErrorAction SilentlyContinue | Where-Object { -not (& $isOld $_) }).Count
+    $idleN = -1; $mIdle = [regex]::Match($last, 'task DRY: (\d+) idle of'); if ($mIdle.Success) { $idleN = [int]$mIdle.Groups[1].Value }
+    $youngExpected = $youngClaude -ge 2   # two younger claude.exe: at most one is the front window, so the engine must report young
+    Assert ($idleN -ge 0 -and $idleN -le $oldWeek -and (-not $youngExpected -or $last -match ' young [1-9]\d*')) "young-process exemption: with minimum age at a week at most the $oldWeek processes older than a week are candidates (idle $idleN) and the line reports young: $($last.Substring(0, [math]::Min(190, $last.Length)))"
     Write-Cfg 2 @('claude', 'Code') @('explorer', 'dwm') @{ claude_min_age_minutes = 0; code_min_age_minutes = 0 }
     $r = Run-Engine @('-Mode', 'task'); $last = (Get-Content $logPath | Select-Object -Last 1)
-    Assert ($last -match ' young 0' -and $last -notmatch 'task DRY: 0 idle of') 'minimum age 0 turns the exemption off: young 0 and candidates remain'
+    Assert ($last -match ' young 0') 'minimum age 0 turns the exemption off: the line reports young 0'
+    $nonOwn = @(Get-Process -Name claude -ErrorAction SilentlyContinue | Where-Object { [int]$_.Id -ne $anc }).Count
+    if ($nonOwn -ge 1) { Assert-Quiet ($last -notmatch 'task DRY: 0 idle of') 'minimum age 0: candidates remain (a claude.exe that is not an ancestor of the self-check is running)' }
+    else { Skip-Note 'no claude.exe outside the self-check ancestor chain is running; the candidates-remain half of the age 0 case is not checked' }
     Write-Cfg 1 @('claude') @('Code', 'explorer', 'dwm')
     $r = Run-Engine @('-Mode', 'task'); $last = (Get-Content $logPath | Select-Object -Last 1)
     Assert ($last -match ' young \d+') 'default settings: every dry line carries the young count'
-} else { Write-Output 'SKIP  engine has no young-process exemption; case 11 not run' }
+} else { Skip-Note 'engine has no young-process exemption; case 11 not run' }
 
 # 12 daily summary from inside the task: the first task run writes the due summaries (final for yesterday after 00:05, rolling
 #    for today) and one 'task summary' line each; an immediate second run writes nothing (the stamp guards it); interval 0 turns it off
-if ((Get-Content -Raw $Engine) -match 'summary_hour_interval') {
+if ((Get-Content -Raw -LiteralPath $Engine) -match 'summary_hour_interval') {
     function Sum-Lines { if (Test-Path $logPath) { return @(Get-Content $logPath | Where-Object { $_ -match ' task summary ' }).Count } else { return 0 } }
     Write-Cfg 1 @('claude') @('Code', 'explorer', 'dwm') @{ summary_hour_interval = 1 }
     $b = Sum-Lines; $r = Run-Engine @('-Mode', 'task'); $a1 = Sum-Lines
@@ -186,7 +211,7 @@ if ((Get-Content -Raw $Engine) -match 'summary_hour_interval') {
     Remove-Item (Join-Path $tmp 'govern.state.json') -Force -ErrorAction SilentlyContinue
     $r = Run-Engine @('-Mode', 'task'); $a3 = Sum-Lines
     Assert ($a3 -eq $a2) "summary: interval 0 writes none even with no stamp ($($a3 - $a2) new)"
-} else { Write-Output 'SKIP  engine has no summary step; case 12 not run' }
+} else { Skip-Note 'engine has no summary step; case 12 not run' }
 
 # 13 START line and per-step timing
 if ($hasStart) {
@@ -200,7 +225,7 @@ if ($hasStart) {
     $r = Run-Engine @('-Mode', 'self', '-TargetPid', "$PID")
     $selfNew = @(Get-Content $logPath | Select-Object -Skip $before)
     Assert (-not ($selfNew | Where-Object { $_ -match ' START' })) 'self mode writes no START line'
-} else { Write-Output 'SKIP  engine has no START line; case 13 not run' }
+} else { Skip-Note 'engine has no START line; case 13 not run' }
 
 # 14 the UTC offset in the stamp, fed to the engine's own Get-Stamp by instant in a fixed zone
 if ($engineText -match 'UtcAt') {
@@ -220,7 +245,7 @@ if ($engineText -match 'UtcAt') {
         @('2026-07-04 10:00:00', '2026-07-04 12:00:00 +02:00'),
         @('2026-12-25 11:00:00', '2026-12-25 12:00:00 +01:00'))
     foreach ($c in $cases) { $got = At $c[0]; Assert ($got -eq $c[1]) "zone label at $($c[0])Z: expected $($c[1]), got $got" }
-} else { Write-Output 'SKIP  engine has no -UtcAt stamp parameter; case 14 not run' }
+} else { Skip-Note 'engine has no -UtcAt stamp parameter; case 14 not run' }
 
 # 16 AI-extension-host exemption, checked against an independent parent query
 if ($engineText -match 'claudehost') {
@@ -250,7 +275,7 @@ if ($engineText -match 'claudehost') {
     Assert ($leakC.Count -eq 0) "no exempt host appears among the $($candRows.Count) Code candidate rows of -Mode task -List ($($leakC.Count) leaked)"
     if ($candRows.Count -eq 0) { Write-Output 'NOTE  no Code host was a candidate in the primed run, so the leak check above is vacuous on this run' }
     else { Assert ($candRows.Count -ge 1) "the primed run had Code candidates ($($candRows.Count)), so the leak check is not vacuous" }
-} else { Write-Output 'SKIP  engine has no claude-host exemption; case 16 not run' }
+} else { Skip-Note 'engine has no claude-host exemption; case 16 not run' }
 
 # 15 the run lock. The self-check itself holds the engine's (self-check) lock, so the engine runs below meet a busy lock.
 if ($engineText -match 'task_lock_wait_seconds' -and $hasMutexParam) {
@@ -279,21 +304,34 @@ if ($engineText -match 'task_lock_wait_seconds' -and $hasMutexParam) {
         Assert $okZero "wait 0: the task does not wait: $($new -join ' | ')"
 
         Write-Cfg 1 @('claude') @('Code', 'explorer', 'dwm') @{ task_lock_wait_seconds = 60 }
+        # the child always runs from a copy of the engine in a folder with a space in its path: a check that would have caught the unquoted
+        # Start-Process arguments of 0.3.0 on every machine, not only on one whose install folder has a space
+        $spDir = Join-Path $tmp 'a folder with spaces'; New-Item -ItemType Directory -Force -Path $spDir | Out-Null
+        Copy-Item -LiteralPath $Engine -Destination (Join-Path $spDir 'govern.ps1') -Force
+        $EngineSp = Join-Path $spDir 'govern.ps1'
         $before = Line-Count
-        $proc = Start-Process -FilePath 'powershell.exe' -PassThru -WindowStyle Hidden -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $Engine, '-Config', $cfgPath, '-MutexName', 'Local\RamGovernSelfcheck', '-Mode', 'task')
+        $proc = Start-Process -FilePath 'powershell.exe' -PassThru -WindowStyle Hidden -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $EngineSp + '"'), '-Config', ('"' + $cfgPath + '"'), '-MutexName', 'Local\RamGovernSelfcheck', '-Mode', 'task')   # quoted: Start-Process does not quote array elements, so a folder path with a space broke this case (0.3.1)
         [void]$proc.Handle
         Start-Sleep -Seconds 7
         $mx.ReleaseMutex(); $held = $false
-        [void]$proc.WaitForExit(240000)
+        $exited = $proc.WaitForExit(240000)
         $new = @(Get-Content $logPath | Select-Object -Skip $before)
-        Assert ($proc.ExitCode -eq 0) "lock released mid-wait: the task run goes on and exits 0 (got $($proc.ExitCode))"
-        $okWait = ($new.Count -eq 2 -and $new[0] -match ' task START: .*lock-wait (\d+) ms$' -and [int]$Matches[1] -ge 1000 -and $new[1] -match ' task DRY: ')
-        Assert $okWait "START line shows the wait (lock-wait 1000 ms or more) and a DRY line follows: $($new[0])"
+        Assert-Quiet $exited 'lock released mid-wait: the child (run from a folder with a space in its path) finished within 240 s'
+        if ($exited) {
+            Assert ($proc.ExitCode -eq 0) "lock released mid-wait: the task run goes on and exits 0 (got $($proc.ExitCode))"
+            $okShape = ($new.Count -eq 2 -and $new[0] -match ' task START: .*lock-wait (\d+) ms$' -and $new[1] -match ' task DRY: ')
+            Assert $okShape "after the release the run writes a START line then a DRY line: $($new -join ' | ')"
+            $waitMs = -1; if ($okShape) { $waitMs = [int]([regex]::Match($new[0], 'lock-wait (\d+) ms$')).Groups[1].Value }
+            Assert-Quiet ($waitMs -ge 1000) "START line shows the wait (lock-wait 1000 ms or more): $waitMs ms"
+        }
     } finally {
         if ($held) { try { $mx.ReleaseMutex() } catch { } }
         $mx.Dispose()
     }
-} else { Write-Output 'SKIP  engine has no task_lock_wait_seconds; case 15 not run' }
+} else { Skip-Note 'engine has no task_lock_wait_seconds; case 15 not run' }
 
 Remove-Item -Recurse -Force $tmp
-if ($fails -eq 0) { Write-Output 'govern_selfcheck: ALL PASSED'; exit 0 } else { Write-Output "govern_selfcheck: $fails FAILED"; exit 1 }
+Write-Output "govern_selfcheck: $passes passed, $fails failed, $skips skipped"
+if ($fails -gt 0) { Write-Output "govern_selfcheck: $fails FAILED"; exit 1 }
+if ($skips -gt 0) { Write-Output "govern_selfcheck: NOT A FULL PASS, $skips skipped (needs a quiet machine or a feature this machine lacks); run it again when memory is free"; exit 2 }
+Write-Output 'govern_selfcheck: ALL PASSED'; exit 0

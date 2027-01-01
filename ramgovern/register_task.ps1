@@ -15,7 +15,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $engine = Join-Path $PSScriptRoot 'govern.ps1'
-if (-not (Test-Path $engine)) { throw "govern.ps1 not found beside this script ($engine)" }
+if (-not (Test-Path -LiteralPath $engine)) { throw "govern.ps1 not found beside this script ($engine)" }
 if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) { Write-Output "$TaskName already registered; nothing changed"; exit 0 }
 $start = (Get-Date).AddMinutes(1); $start = $start.AddSeconds(-$start.Second)
 $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument "--headless powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$engine`" -Mode task -Apply"

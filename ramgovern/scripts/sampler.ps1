@@ -31,12 +31,12 @@ if ($IntervalSec -gt 600) { $IntervalSec = 600 }
 if (-not $OutDir) {
     $h = $env:RAMGOVERN_HOME
     if (-not $h) {
-        foreach ($d in @($PSScriptRoot, (Split-Path $PSScriptRoot -Parent))) { if ($d -and (Test-Path (Join-Path $d 'govern.json'))) { $h = $d; break } }
+        foreach ($d in @($PSScriptRoot, (Split-Path $PSScriptRoot -Parent))) { if ($d -and (Test-Path -LiteralPath (Join-Path $d 'govern.json'))) { $h = $d; break } }
     }
     if (-not $h) { $h = Join-Path $env:USERPROFILE '.threadops\ramgovern' }
     $OutDir = $h
 }
-if (-not (Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir -Force | Out-Null }
+if (-not (Test-Path -LiteralPath $OutDir)) { New-Item -ItemType Directory -Path $OutDir -Force | Out-Null }
 
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices; using System.Text;
@@ -98,7 +98,7 @@ function Write-Sample($before, $beforeAt) {
     $rec.top5 = @($rows | Sort-Object c -Descending | Select-Object -First 5 | ForEach-Object { "$($_.n) $($_.c)" })
     $line = $rec | ConvertTo-Json -Compress -Depth 3
     $file = Join-Path $OutDir ('samples-' + $now.ToString('yyyyMMdd') + '.jsonl')
-    Add-Content -Path $file -Value $line -Encoding UTF8
+    Add-Content -LiteralPath $file -Value $line -Encoding UTF8
     return $line
 }
 

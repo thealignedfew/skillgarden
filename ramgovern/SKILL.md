@@ -25,7 +25,7 @@ Each command replies with one line of figures and the full path of any file it n
 
 ### /ramgovern on
 
-1. If `govern.stop` exists, report it and stop. Clearing a storm halt is the user's decision: they read the file, then delete it.
+1. If `govern.stop` exists, report it and stop. Clearing a storm halt is the user's decision: they read the file, then delete it (or they set `storm_resume_minutes` above 0 beforehand, and the engine moves the file aside itself and logs `RESUMED`).
 2. Run a dry run first, `& "<GOV>\govern.ps1" -Mode task`, and show its one `DRY` line.
 3. Set `"enabled": true` in `govern.json` by changing that one key and touching nothing else.
 4. If the task is not registered, give the user the one line to run themselves: `powershell -NoProfile -ExecutionPolicy Bypass -File "<GOV>\register_task.ps1"`. Registering a scheduled task is persistence, so the user runs it, not the agent.

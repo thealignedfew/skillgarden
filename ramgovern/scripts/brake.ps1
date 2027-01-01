@@ -1,4 +1,4 @@
-# brake.ps1  ramgovern brake (0.2.4).
+# brake.ps1  ramgovern brake (0.3.3).
 #
 # What it does. While you are at the machine (keyboard or mouse within active_window_sec), every process listed as an enabled
 # target in brake.json is slowed, never stopped: affinity to the last <threads> logical processors, BelowNormal priority,
@@ -30,11 +30,11 @@
 param([string]$Config = '', [string]$Log = '', [switch]$Release)
 function Get-RgHome {
   if ($env:RAMGOVERN_HOME) { return $env:RAMGOVERN_HOME }
-  foreach ($d in @($PSScriptRoot, (Split-Path $PSScriptRoot -Parent))) { if ($d -and (Test-Path (Join-Path $d 'govern.json'))) { return $d } }
+  foreach ($d in @($PSScriptRoot, (Split-Path $PSScriptRoot -Parent))) { if ($d -and (Test-Path -LiteralPath (Join-Path $d 'govern.json'))) { return $d } }
   return (Join-Path $env:USERPROFILE '.threadops\ramgovern')
 }
 $rgHome = Get-RgHome
-if (-not (Test-Path $rgHome)) { New-Item -ItemType Directory -Path $rgHome -Force | Out-Null }
+if (-not (Test-Path -LiteralPath $rgHome)) { New-Item -ItemType Directory -Path $rgHome -Force | Out-Null }
 if (-not $Config) { $Config = Join-Path $rgHome 'brake.json' }
 if (-not $Log) { $Log = Join-Path $rgHome 'govern.log' }
 $ErrorActionPreference = 'Continue'
@@ -70,7 +70,7 @@ public static class RGB {
 $n = [Environment]::ProcessorCount
 $allMask = if ($n -ge 64) { [int64]-1 } else { ([int64]1 -shl $n) - 1 }
 function Stamp { (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz') }
-function Say($m) { try { Add-Content -Path $Log -Value ("$(Stamp) brake $m") -Encoding UTF8 } catch {} }
+function Say($m) { try { Add-Content -LiteralPath $Log -Value ("$(Stamp) brake $m") -Encoding UTF8 } catch {} }
 $orig = @{}   # pid -> @(affinity, priority) as found before the first brake
 $warned = @{}   # pid -> true once its NOT RELEASED line has been written
 $born = @{}   # pid -> start time (file time) of the process when it was braked, so a reused pid is never mistaken for it
@@ -81,8 +81,8 @@ function Save-State {
   try {
     $rows = @(foreach ($k in @($orig.Keys)) { [ordered]@{ pid = [int]$k; start = [int64]$born[$k]; aff = [int64]$orig[$k][0]; prio = [string]$orig[$k][1] } })
     $tmpState = "$statePath.tmp"
-    ConvertTo-Json -InputObject $rows -Compress | Set-Content -Path $tmpState -Encoding ASCII
-    Move-Item -Path $tmpState -Destination $statePath -Force   # written to a temporary file first, then renamed over the old one
+    ConvertTo-Json -InputObject $rows -Compress | Set-Content -LiteralPath $tmpState -Encoding ASCII
+    Move-Item -LiteralPath $tmpState -Destination $statePath -Force   # written to a temporary file first, then renamed over the old one
   } catch { Say "ERROR saving brake.state.json: $($_.Exception.Message)" }
 }
 function Put-Back($p, [int64]$aff, [string]$prio) {
@@ -93,8 +93,8 @@ function Restore-FromFile([string]$why) {
   # puts back every program brake.state.json records, matched by pid AND start time, then empties the file
   $done = @(); $readOk = $true; $unsure = @()
   try {
-    if (Test-Path $statePath) {
-      $parsed = Get-Content $statePath -Raw | ConvertFrom-Json   # Windows PowerShell hands an array back as one object: unroll it
+    if (Test-Path -LiteralPath $statePath) {
+      $parsed = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json   # Windows PowerShell hands an array back as one object: unroll it
       foreach ($r in @($parsed)) {
         if ($null -eq $r -or $null -eq $r.pid) { continue }
         $gp = Get-Process -Id ([int]$r.pid) -ErrorAction SilentlyContinue
@@ -108,10 +108,10 @@ function Restore-FromFile([string]$why) {
   } catch {
     # an unreadable state file is moved aside under a dated name (never overwritten), and the log names what it can
     $msg = $_.Exception.Message; $readOk = $false; $maybe = @()
-    try { foreach ($m in [regex]::Matches((Get-Content $statePath -Raw), '"pid"\s*:\s*(\d+)')) { $q = Get-Process -Id ([int]$m.Groups[1].Value) -ErrorAction SilentlyContinue; if ($q) { $maybe += "$($q.Name) $($q.Id)" } } } catch { }
+    try { foreach ($m in [regex]::Matches((Get-Content -LiteralPath $statePath -Raw), '"pid"\s*:\s*(\d+)')) { $q = Get-Process -Id ([int]$m.Groups[1].Value) -ErrorAction SilentlyContinue; if ($q) { $maybe += "$($q.Name) $($q.Id)" } } } catch { }
     $aside = "$statePath.unreadable_{0:yyyyMMdd_HHmmss_fff}" -f (Get-Date); $nn = 1
-    while (Test-Path $aside) { $aside = "$statePath.unreadable_{0:yyyyMMdd_HHmmss_fff}_$nn" -f (Get-Date); $nn++ }   # a name is never reused
-    try { Move-Item -Path $statePath -Destination $aside -Force -ErrorAction Stop; $readOk = $true } catch { $aside = '(could not be moved, left in place)' }
+    while (Test-Path -LiteralPath $aside) { $aside = "$statePath.unreadable_{0:yyyyMMdd_HHmmss_fff}_$nn" -f (Get-Date); $nn++ }   # a name is never reused
+    try { Move-Item -LiteralPath $statePath -Destination $aside -Force -ErrorAction Stop; $readOk = $true } catch { $aside = '(could not be moved, left in place)' }
     Say ("ERROR reading brake.state.json: $msg; kept as $(Split-Path $aside -Leaf); programs it may name that are running now: [" + ($maybe -join ', ') + "]. To put one back by hand, restart it, or in Task Manager set its priority to Normal and its affinity to every processor.")
   }
   if ($readOk) { $orig.Clear(); $born.Clear(); Save-State }
@@ -161,7 +161,7 @@ function SampleMem {
           idle = [int](($x | Where-Object Path -match 'idle').CookedValue); q = [math]::Round((($x | Where-Object Path -match 'queue').CookedValue), 2) } })
       $rec.vol = @(Get-Volume | Where-Object { $_.DriveLetter -and $_.Size -gt 0 } | ForEach-Object { [ordered]@{ v = [string]$_.DriveLetter; freeGB = [int]($_.SizeRemaining / 1GB); freePct = [math]::Round(100.0 * $_.SizeRemaining / $_.Size, 1) } })
     } catch { $rec.diskErr = $_.Exception.Message }
-    Add-Content -Path (Join-Path $memDir ('procmem-' + (Get-Date).ToString('yyyyMMdd') + '.jsonl')) -Value ($rec | ConvertTo-Json -Compress -Depth 4) -Encoding UTF8
+    Add-Content -LiteralPath (Join-Path $memDir ('procmem-' + (Get-Date).ToString('yyyyMMdd') + '.jsonl')) -Value ($rec | ConvertTo-Json -Compress -Depth 4) -Encoding UTF8
   } catch { Say "ERROR memory sample: $($_.Exception.Message)" }
 }
 $lastPrune = [datetime]::MinValue
@@ -171,7 +171,7 @@ function Prune-Old([int]$days) {
   if ($days -le 0) { return }
   if ($days -lt 3) { $days = 3 }; if ($days -gt 365) { $days = 365 }
   $cut = (Get-Date).Date.AddDays(-$days); $gone = @()
-  foreach ($f in @(Get-ChildItem -Path $memDir -File -ErrorAction SilentlyContinue)) {
+  foreach ($f in @(Get-ChildItem -LiteralPath $memDir -File -ErrorAction SilentlyContinue)) {
     if ($f.Name -match '^(?:procmem|samples)-(\d{8})\.jsonl$' -or $f.Name -match '^summary-(\d{8})\.md$' -or $f.Name -match '^brake\.state\.json\.unreadable_(\d{8})_') {
       try { $d = [datetime]::ParseExact($Matches[1], 'yyyyMMdd', $null); if ($d -lt $cut) { Remove-Item -LiteralPath $f.FullName -Force; $gone += $f.Name } } catch { }
     }
@@ -197,9 +197,9 @@ if ($Release) { $nRel = Restore-FromFile 'manual: -Release'; Write-Output "relea
 [void](Restore-FromFile 'start: put back what a stopped brake left slowed')
 while ($true) {
   try {
-    $mt = (Get-Item $Config -ErrorAction SilentlyContinue).LastWriteTime
+    $mt = (Get-Item -LiteralPath $Config -ErrorAction SilentlyContinue).LastWriteTime
     if ($mt -and $mt -ne $cfgTime) {
-      $cfg = Get-Content $Config -Raw | ConvertFrom-Json; $cfgTime = $mt; $match.Clear()
+      $cfg = Get-Content -LiteralPath $Config -Raw | ConvertFrom-Json; $cfgTime = $mt; $match.Clear()
       $okTargets = @(); $bad = @()
       foreach ($tt in @($cfg.targets)) { if ($null -eq $tt -or -not $tt.enabled) { continue }; $why = Test-Target $tt; if ($why) { $bad += "$($tt.name): $why" } else { $okTargets += $tt } }
       $on = @($okTargets | Where-Object { $protected -notcontains ([string]$_.name).ToLower() } | ForEach-Object { $_.name })

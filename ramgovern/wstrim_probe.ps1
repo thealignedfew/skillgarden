@@ -69,4 +69,4 @@ $ws1 = [math]::Round(($idle | Measure-Object WorkingSet64 -Sum).Sum / 1MB)
 $free1 = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)
 $line = "$stamp APPLY: trimmed $ok ($fail failed) of $($procs.Count) $($Names -join ',') in $ms ms; resident $ws0 -> $ws1 MB; free RAM $free0 -> $free1 MB"
 $line
-Add-Content -Path $Log -Value $line
+Add-Content -LiteralPath $Log -Value $line

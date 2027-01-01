@@ -13,10 +13,10 @@ if (-not $Date) { $Date = ('{0:yyyy-MM-dd}' -f (Get-Date)) }
 $dir = Split-Path -Parent $Config
 if (-not $OutDir) { $OutDir = $dir }
 $logPath = Join-Path $dir 'govern.log'
-try { $c = Get-Content -Raw $Config | ConvertFrom-Json; if ($c.log_path) { $logPath = [string]$c.log_path } } catch { }
-if (-not (Test-Path $logPath)) { Write-Output "no log at $logPath"; exit 1 }
+try { $c = Get-Content -Raw -LiteralPath $Config | ConvertFrom-Json; if ($c.log_path) { $logPath = [string]$c.log_path } } catch { }
+if (-not (Test-Path -LiteralPath $logPath)) { Write-Output "no log at $logPath"; exit 1 }
 
-$lines = @(Get-Content $logPath | Where-Object { $_.StartsWith($Date) })
+$lines = @(Get-Content -LiteralPath $logPath | Where-Object { $_.StartsWith($Date) })
 $rx = '^(?<d>\d{4}-\d\d-\d\d) (?<t>\d\d:\d\d:\d\d) (?<z>[+-]\d\d:\d\d) stage\d (?<mode>task|self|seat) (?<kind>APPLY|DRY|SKIPPED|REFUSED|ERROR)'
 $rows = @()
 foreach ($ln in $lines) {

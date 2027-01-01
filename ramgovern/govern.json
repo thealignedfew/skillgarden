@@ -16,6 +16,8 @@
   "exclusions": ["explorer", "dwm"],
   "storm_threshold_pct": 50,
   "storm_action": "stop",
+  "storm_resume_minutes": 0,
+  "skip_above_free_mb": 0,
   "task_name": "ramgovern",
   "log_path": "",
   "pagesin_sentinel_pattern": "",
