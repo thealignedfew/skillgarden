@@ -135,6 +135,12 @@ class ConfigTests(Base):
         self.assertEqual(common.rate_for("claude-sonnet-5-20260101", tbl), tbl["claude-sonnet-5"])
         self.assertEqual(common.rate_for("claude-fable-5-1", tbl)["read"], 0.25)
         self.assertIsNone(common.rate_for("claude-unknown-9", tbl))
+        # a newer model is never priced as an older one whose name it starts with; only a date or a [tag] is taken off
+        old = {"claude-opus-5": {"read": 0.5}}
+        self.assertIsNone(common.rate_for("claude-opus-5-5", old))
+        self.assertEqual(common.rate_for("claude-opus-5-20260101[1m]", old), old["claude-opus-5"])
+        self.assertEqual(common.rate_for("claude-opus-5-6", tbl)["read"], 0.2)
+        self.assertEqual(common.rate_for("claude-fable-5-2", tbl)["read"], 0.2)
 
 
 class CollectTests(Base):

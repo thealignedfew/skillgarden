@@ -2,6 +2,14 @@
 
 All notable changes to headroom (called usage-mirror up to 1.0.0). The version is kept in the `SKILL.md` header, `scripts/common.py` (`VERSION`), the `user_agent` in `config.example.json` and here; the tests check that they agree.
 
+## 1.1.4
+
+- Fix: a model is priced only by its own name. Up to 1.1.3 a model missing from the rates file took the price of the longest listed name it started with, so Opus 5.5 and 5.6 were priced as Opus 5, Sonnet 5.5 and 5.6 as Sonnet 5, and Fable 5.2 as Fable 5, with no "unpriced" chip. The dollar figures for those models ran high, most of all for cache reads. Now only a trailing date (`-YYYYMMDD`) or a bracketed tag such as `[1m]` is taken off the name. A model still not listed is left unpriced, and the page says so, as the skill always promised.
+- The example rates file is read again from the public pricing page (its `as_of` says when): 23 models, including Opus 5.6 and 5.5, Sonnet 5.6 and 5.5, Fable 5.2, Mythos 5.2 and Haiku 5.5. Haiku 5.5 costs more for prompts over 100,000 tokens. Only its lower price is listed, and the file's note says so.
+- Your rates file is not updated for you. An update never overwrites the `rates.json` in your headroom home. Compare it with the new `rates.example.json` (or the pricing page) and copy the new models in. Until you do, the newer models show as unpriced, with the chip, instead of at the old, too-high price.
+- Tests: a newer model is never priced as an older one whose name it starts with, and a date or a tag is still taken off.
+- The meters, forecasts, charts and tables are unchanged.
+
 ## 1.1.3
 
 - New: a page can say it is a sample. When the data holds a `sample_note` text (1 to 300 characters), `build_page.py` shows it in a notice under the page heading and writes "(made-up sample)" into the page title and "A made-up sample of the Headroom page" into the page description. Data without the key builds exactly the page it built before. The week generator sets the note, so a page built from the generated week says plainly that its numbers are made up.

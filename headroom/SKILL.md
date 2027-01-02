@@ -1,12 +1,12 @@
 ---
 name: headroom
 description: "headroom: how much of your Claude usage is left. Builds one page from your local Claude Code records: tokens and API-equivalent cost per session, live plan meters for several accounts, a run-out forecast and a 12-hour review. Use for how much used, will I run out, why was a day expensive, or to set up or refresh the usage page."
-version: "1.1.3"
+version: "1.1.4"
 ---
 
 # Headroom
 
-Version 1.1.3. Upstream: github.com/thealignedfew/skillgarden (folder `headroom`). Up to version 1.0.0 this skill was called usage-mirror; see "Updating the skill" if you are moving from it.
+Version 1.1.4. Upstream: github.com/thealignedfew/skillgarden (folder `headroom`). Up to version 1.0.0 this skill was called usage-mirror; see "Updating the skill" if you are moving from it.
 
 ## What it does
 
@@ -87,7 +87,7 @@ Offer these once, at the right moment, and let the user say no. Do not build the
 
 ## Updating the skill
 
-Replace the skill folder with the newer copy (for example `git pull` in your clone, then copy the folder). Your config, rates and data stay where they are. Read `CHANGELOG.md` for new or renamed config keys, then run `python SKILL_DIR/scripts/refresh.py --no-live` and open the page.
+Replace the skill folder with the newer copy (for example `git pull` in your clone, then copy the folder). Your config, rates and data stay where they are. An update never replaces your `rates.json`, so new prices in the shipped `rates.example.json` reach you only when you copy them in yourself. Read `CHANGELOG.md` for new or renamed config keys, then run `python SKILL_DIR/scripts/refresh.py --no-live` and open the page.
 
 Moving from usage-mirror (1.0.0 and earlier): install this folder as `headroom` and remove the old `usage-mirror` skill folder. Until you move it, the old config is still read, from the path in `USAGE_MIRROR_CONFIG` or from `~/.config/usage-mirror/config.json`, but only when `~/.threadops/headroom/config.json` (or `config.json` in `HEADROOM_HOME`) is absent. Each run then prints a one-line notice on stderr. To move: copy the old `config.json` to the headroom home and unset `USAGE_MIRROR_CONFIG`. The paths written inside the old config (rates, history, output) keep working as they are; change them only if you also move those folders. The built page is now called `headroom.html`.
 

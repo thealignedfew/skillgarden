@@ -15,10 +15,11 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
-VERSION = "1.1.3"
+VERSION = "1.1.4"
 NAME = "headroom"
 
 LEGACY_CONFIG = Path.home() / ".config" / "usage-mirror" / "config.json"
@@ -190,11 +191,11 @@ def load_rates(path: Path) -> tuple[dict, str, str]:
 
 
 def rate_for(model: str, tbl: dict) -> dict | None:
-    """The exact model, else the longest listed prefix."""
-    if model in tbl:
-        return tbl[model]
-    hits = [k for k in tbl if model.startswith(k)]
-    return tbl[max(hits, key=len)] if hits else None
+    """The listed model with this exact name, after a trailing -YYYYMMDD date or [tag] is taken off; else None (unpriced)."""
+    prev = None
+    while model not in tbl and prev != model:
+        prev, model = model, re.sub(r"(-\d{8}|\[[^\]]*\])$", "", model)
+    return tbl.get(model)
 
 
 def price(rt: dict | None, inp: int, cw5: int, cw1: int, cr: int, out: int) -> float:
